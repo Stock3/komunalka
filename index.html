@@ -170,6 +170,45 @@ input.is-warn{border-color:var(--warn)}
 .card.form h2{margin:0}
 @media (min-width:560px){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+/* Shared month: the read-only table of a #v= link (same columns as the image) and the «Надіслати» sheet.
+   Phones: the name on its own line, then five numbers; wide screens: one line per row. */
+.sh{display:flex;flex-direction:column}
+.sh-cap{display:flex;flex-direction:column;gap:2px;margin-bottom:12px}
+.sh-cap h1{margin:0;font-size:20px}
+.sh-r{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px 8px;padding:8px 0;border-top:1px solid var(--line);font-size:13px;align-items:baseline}
+.sh-r .nm{grid-column:1/-1;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+.sh-r .c{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sh-r.sum .nm{grid-column:1/5}
+.sh-r .c:last-child{font-weight:600}
+.sh-h{border-top:0;padding-top:0;font-size:12px;color:var(--muted);font-weight:600}
+.sh-h .nm{display:none;font-size:12px}
+.sh-h .lg{display:none}
+.sh-t{border-top:2px solid var(--line);padding-top:12px}
+.sh-t .nm,.sh-t .c{font-size:17px;font-weight:700}
+.sh-t .nm{grid-column:1/3}
+.sh-t .c{grid-column:3/-1}
+@media (min-width:560px){
+  .sh-r{grid-template-columns:minmax(0,2.6fr) repeat(5,minmax(0,1fr));gap:2px 12px;font-size:14px}
+  .sh-r .nm{grid-column:auto}
+  .sh-r.sum .nm{grid-column:1/6}
+  .sh-h .nm{display:block}
+  .sh-t .nm{grid-column:1/4}
+  .sh-t .c{grid-column:4/-1}
+}
+@media (min-width:700px){.sh-h .lg{display:inline}.sh-h .sm{display:none}}
+.sheet{border:0;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--surface);color:var(--ink);
+  width:100%;max-width:560px;max-height:92vh;max-height:92dvh;margin:auto auto 0;border-radius:16px 16px 0 0;box-shadow:0 -6px 30px rgba(0,0,0,.3);overflow:auto}
+.sheet[open]{display:flex;flex-direction:column;gap:12px}
+.sheet::backdrop{background:rgba(8,12,18,.55)}
+.sheet-h{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.sheet-h h2{margin:0}
+.x{flex:0 0 auto;width:44px;height:44px;padding:0;border:1px solid var(--line);background:var(--sunk);border-radius:999px;font-size:16px}
+.sh-frame{display:flex;justify-content:center;align-items:center;min-height:120px;padding:10px;background:var(--sunk);border:1px solid var(--line);border-radius:10px}
+.sh-prev{display:block;max-width:100%;max-height:44vh;height:auto;border-radius:4px;box-shadow:0 1px 8px rgba(0,0,0,.18)}
+.sheet-act{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sheet-act .btn{padding:9px 8px}
+@media (min-width:760px){.sheet{margin:auto;border-radius:16px}}
+
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:1px solid var(--line);
   padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--nav-h);color:var(--muted);text-decoration:none;font-size:12px;font-weight:600}
@@ -221,6 +260,8 @@ input.is-warn{border-color:var(--warn)}
       <p class="muted small">Токен зберігається лише в цьому браузері. Збережіть його в менеджері паролів: Safari може стерти дані сайту, якщо не відкривати його 7 днів, і тоді вхід підставиться автоматично. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Створити токен</a></p>
     </form>
   </section>
+
+  <section id="viewer" hidden></section>
 
   <section id="loading" hidden>
     <div class="card muted" role="status">Завантаження даних…</div>
@@ -1410,6 +1451,196 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
     added:added, impact:impact, plan:plan, guard:guard, replacePreview:replacePreview};
 }/*END SETTINGS*/)(CALC, DATA, ENTRY);
 
+/* Sharing one month with the landlord: the rows of the image and of the read-only link, and the link payload.
+   No DOM and no globals except TextEncoder/TextDecoder and, when present, CompressionStream/DecompressionStream.
+   Only names, readings, prices and amounts of one complete month leave: never acc, tokens or the rest of the data. */
+var SHARE = (/*SHARE*/function(CALC){
+  "use strict";
+  var V = 1;                                            // payload format version
+  var HOME = "https://stock3.github.io/komunalka/";     // link base when the page is not served over http(s)
+  var MAX_JSON = 262144, MAX_ROWS = 300, MAX_TEXT = 200;
+  var MONTHS = ["січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень"];
+  var HEAD = ["Послуга", "Попередній", "Поточний", "Різниця", "Тариф, грн", "Сума, грн"];
+  var BROKEN = "Посилання пошкоджене або неповне. Попросіть надіслати його ще раз.";
+  function noop(){}
+  function fail(kind, msg){var e = new Error(msg);e.kind = kind;return e;}
+  function monthName(m){return MONTHS[parseInt(m.slice(5), 10) - 1] + " " + m.slice(0, 4);}
+
+  /* One complete, error-free month -> {v, address, m, month, rows:[{name, prev, cur, diff, price, amount}], total}.
+     One row per meter register (with the register's name if the service has several), the old meter's row in a
+     replacement month, one row per fixed or manual service (prev/cur/diff/price null). Amounts in kopecks.
+     Otherwise throws Error (kind "notready") with the reason. */
+  function buildShare(addr, m){
+    if(!addr || typeof addr !== "object" || !CALC.isMonth(m))throw fail("notready", "Немає місяця, який можна надіслати.");
+    var c = CALC.calcMonth(addr, m);
+    if(!c.services.length)throw fail("notready", "Цього місяця не діє жодна послуга.");
+    if(c.status === CALC.STATUS.ERROR)throw fail("notready", "Надіслати можна лише місяць без помилок.");
+    if(c.status !== CALC.STATUS.OK || c.total === null)throw fail("notready", "Надіслати можна лише повністю заповнений місяць.");
+    var rows = [];
+    c.services.forEach(function(s){
+      var regs = {}, n = 0, replaced = {}, lines = [];
+      s.lines.forEach(function(l){
+        if(l.reg !== null && !regs[l.reg]){regs[l.reg] = 1;n++;}
+        if(l.kind === "old")replaced[l.reg] = 1;
+        /* the old meter's row goes before the new meter's row of the same register */
+        var last = lines[lines.length - 1];
+        if(l.kind === "old" && last && last.kind === "meter" && last.reg === l.reg)lines.splice(lines.length - 1, 0, l);
+        else lines.push(l);
+      });
+      lines.forEach(function(l){
+        var name = String(s.name);
+        if(l.kind !== "meter" && l.kind !== "old"){rows.push({name:name, prev:null, cur:null, diff:null, price:null, amount:l.amount});return;}
+        if(n > 1)name += " · " + l.regName;
+        if(l.kind === "old")name += " (старий лічильник)";
+        else if(replaced[l.reg])name += " (новий лічильник)";
+        rows.push({name:name, prev:l.prev, cur:l.cur, diff:l.cons, price:l.price, amount:l.amount});
+      });
+    });
+    return {v:V, address:String(addr.name || addr.id || ""), m:m, month:monthName(m), rows:rows, total:c.total};
+  }
+  /* why the month cannot be shared, or null */
+  function reason(addr, m){try{buildShare(addr, m);return null;}catch(e){return e.message;}}
+
+  /* ---- formatting for the image and the table ---- */
+  /* exact decimal "1234.5" -> "1 234,5"; null -> "" */
+  function num(s){
+    if(s === null || s === undefined || s === "")return "";
+    s = String(s);
+    var neg = s.charAt(0) === "-", p = (neg ? s.slice(1) : s).split(".");
+    p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f"); // narrow no-break space, as CALC.money
+    return (neg ? "−" : "") + p.join(",");
+  }
+  /* a price in hryvnias, at least to the kopeck: "4.3" -> "4,30", "2.6406" -> "2,6406" */
+  function price(s){
+    if(s === null || s === undefined || s === "")return "";
+    var p = String(s).split("."), f = p[1] || "";
+    while(f.length < 2)f += "0";
+    return num(p[0] + "." + f);
+  }
+  /* row -> the six cells as text, in HEAD order */
+  function cells(r){return [r.name, num(r.prev), num(r.cur), num(r.diff), price(r.price), CALC.money(r.amount)];}
+  function title(sh){return (sh.address ? sh.address + " · " : "") + sh.month;}
+
+  /* ---- base64url without padding ---- */
+  var A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", AI = {};
+  for(var ai = 0;ai < 64;ai++)AI[A.charAt(ai)] = ai;
+  function b64u(b){
+    var out = "", i = 0, n;
+    for(;i + 2 < b.length;i += 3){
+      n = b[i] << 16 | b[i + 1] << 8 | b[i + 2];
+      out += A.charAt(n >> 18 & 63) + A.charAt(n >> 12 & 63) + A.charAt(n >> 6 & 63) + A.charAt(n & 63);
+    }
+    if(b.length - i === 1){n = b[i] << 16;out += A.charAt(n >> 18 & 63) + A.charAt(n >> 12 & 63);}
+    else if(b.length - i === 2){n = b[i] << 16 | b[i + 1] << 8;out += A.charAt(n >> 18 & 63) + A.charAt(n >> 12 & 63) + A.charAt(n >> 6 & 63);}
+    return out;
+  }
+  function unb64u(s){
+    if(!/^[A-Za-z0-9_-]*$/.test(s) || s.length % 4 === 1)throw fail("broken", BROKEN);
+    var out = new Uint8Array(Math.floor(s.length * 3 / 4)), j = 0, buf = 0, bits = 0;
+    for(var i = 0;i < s.length;i++){
+      buf = (buf << 6 | AI[s.charAt(i)]) & 0xFFFFFF;bits += 6;
+      if(bits >= 8){bits -= 8;out[j++] = buf >> bits & 255;}
+    }
+    return out;
+  }
+
+  /* ---- wire format: {v, a:address, m, r:[[name, amount] | [name, prev, cur, diff, price, amount]], t:total} ---- */
+  function toWire(sh){
+    return {v:V, a:sh.address, m:sh.m, t:sh.total, r:sh.rows.map(function(r){
+      return r.prev === null ? [r.name, r.amount] : [r.name, r.prev, r.cur, r.diff, r.price, r.amount];
+    })};
+  }
+  var DEC = /^-?\d{1,30}(\.\d{1,30})?$/;
+  /* checks every field: the link is input from outside */
+  function fromWire(o){
+    function bad(){throw fail("broken", BROKEN);}
+    if(!o || typeof o !== "object" || Array.isArray(o))bad();
+    if(o.v !== V)throw fail("version", "Невідома версія посилання. Попросіть надіслати його ще раз.");
+    if(typeof o.a !== "string" || o.a.length > MAX_TEXT || !CALC.isMonth(o.m) || !Number.isSafeInteger(o.t) ||
+      !Array.isArray(o.r) || !o.r.length || o.r.length > MAX_ROWS)bad();
+    var sum = 0;
+    var rows = o.r.map(function(x){
+      if(!Array.isArray(x) || (x.length !== 2 && x.length !== 6))bad();
+      var name = x[0], amount = x[x.length - 1];
+      if(typeof name !== "string" || name.length > MAX_TEXT || !Number.isSafeInteger(amount))bad();
+      sum += amount;
+      if(x.length === 2)return {name:name, prev:null, cur:null, diff:null, price:null, amount:amount};
+      for(var i = 1;i < 5;i++)if(typeof x[i] !== "string" || !DEC.test(x[i]))bad();
+      return {name:name, prev:x[1], cur:x[2], diff:x[3], price:x[4], amount:amount};
+    });
+    if(sum !== o.t)bad(); // the rows must add up to the total
+    return {v:V, address:o.a, m:o.m, month:monthName(o.m), rows:rows, total:o.t};
+  }
+
+  /* bytes through a (De)CompressionStream; more than `cap` bytes out -> "broken" (no decompression bombs) */
+  function pump(stream, bytes, cap){
+    var w = stream.writable.getWriter();
+    w.write(bytes).then(null, noop);
+    w.close().then(null, noop);
+    var r = stream.readable.getReader(), parts = [], size = 0;
+    function next(){
+      return r.read().then(function(x){
+        if(x.done){
+          var out = new Uint8Array(size), o = 0;
+          parts.forEach(function(p){out.set(p, o);o += p.length;});
+          return out;
+        }
+        size += x.value.length;
+        if(size > cap){r.cancel().then(null, noop);throw fail("broken", BROKEN);}
+        parts.push(x.value);
+        return next();
+      });
+    }
+    return next();
+  }
+
+  /* share -> Promise of the payload: "1z.<base64url of deflate-raw JSON>", or "1j.<base64url of JSON>" when
+     compression is unavailable (or opts.plain). The leading number is the format version. */
+  function encode(sh, opts){
+    return Promise.resolve().then(function(){
+      var wire = toWire(sh);
+      fromWire(JSON.parse(JSON.stringify(wire))); // the receiving side must be able to read it
+      var bytes = new TextEncoder().encode(JSON.stringify(wire)), cs = null;
+      if(!(opts && opts.plain) && typeof CompressionStream === "function"){try{cs = new CompressionStream("deflate-raw");}catch(e){cs = null;}}
+      if(!cs)return V + "j." + b64u(bytes);
+      return pump(cs, bytes, Infinity).then(function(z){return V + "z." + b64u(z);}, function(){return V + "j." + b64u(bytes);});
+    });
+  }
+  function parse(bytes){
+    var o;
+    try{o = JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(bytes));}catch(e){throw fail("broken", BROKEN);}
+    return fromWire(o);
+  }
+  /* payload -> Promise of the share; rejects with a friendly Error (kind broken | version | unsupported) */
+  function decode(payload){
+    return Promise.resolve().then(function(){
+      var mm = /^(\d{1,6})([a-z])\.([\s\S]*)$/.exec(String(payload === null || payload === undefined ? "" : payload).trim());
+      if(!mm)throw fail("broken", BROKEN);
+      var ver = parseInt(mm[1], 10);
+      if(ver > V)throw fail("version", "Посилання створене новішою версією Комуналки. Оновіть сторінку й відкрийте його знову.");
+      if(ver !== V)throw fail("version", "Невідома версія посилання. Попросіть надіслати його ще раз.");
+      var bytes = unb64u(mm[3]);
+      if(mm[2] === "j"){
+        if(bytes.length > MAX_JSON)throw fail("broken", BROKEN);
+        return parse(bytes);
+      }
+      if(mm[2] !== "z")throw fail("broken", BROKEN);
+      var ds = null;
+      if(typeof DecompressionStream === "function"){try{ds = new DecompressionStream("deflate-raw");}catch(e){ds = null;}}
+      if(!ds)throw fail("unsupported", "Цей браузер не вміє відкрити стиснене посилання. Оновіть браузер або відкрийте посилання в іншому.");
+      return pump(ds, bytes, MAX_JSON).then(parse);
+    }).then(null, function(e){throw e && e.kind ? e : fail("broken", BROKEN);});
+  }
+
+  /* "#v=<payload>" -> payload ("" when empty); null for any other hash */
+  function fromHash(hash){var mm = /^#v=([\s\S]*)$/.exec(String(hash || ""));return mm ? mm[1] : null;}
+  function link(payload, base){return (base || HOME) + "#v=" + payload;}
+
+  return {V:V, HOME:HOME, HEAD:HEAD, monthName:monthName, buildShare:buildShare, reason:reason,
+    num:num, price:price, cells:cells, title:title, toWire:toWire, fromWire:fromWire,
+    encode:encode, decode:decode, fromHash:fromHash, link:link};
+}/*END SHARE*/)(CALC);
+
 /* ---- UI shell ---- */
 (function(){
   "use strict";
@@ -1428,6 +1659,11 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
   btn.addEventListener("click", function(){setTheme(THEMES[(THEMES.indexOf(getTheme()) + 1) % THEMES.length]);});
   setTheme(getTheme());
 
+  /* A #v=… link shows only the month from the link, read-only: no login, no nav, the stored token and drafts are not touched
+     (even when the owner is logged in on this device), so stop before any session code. */
+  var sharedPayload = SHARE.fromHash(location.hash);
+  if(sharedPayload !== null){viewer(sharedPayload);return;}
+
   var TABS = ["month", "recon", "history", "settings"];
   function route(){
     var tab = location.hash.replace(/^#/, "");
@@ -1437,7 +1673,10 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
       if(a.getAttribute("data-tab") === tab)a.setAttribute("aria-current", "page");else a.removeAttribute("aria-current");
     });
   }
-  window.addEventListener("hashchange", function(){route();window.scrollTo(0, 0);});
+  window.addEventListener("hashchange", function(){
+    if(SHARE.fromHash(location.hash) !== null){location.reload();return;} // a shared link pasted into this tab
+    route();window.scrollTo(0, 0);
+  });
   route();
 
   /* ---- Session: owner / repo / token in localStorage ---- */
@@ -1506,8 +1745,7 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
   $("logoutBtn").addEventListener("click", logout);
 
   /* ---- Formatting ---- */
-  var MONTHS = ["січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень"];
-  function monthName(m){return MONTHS[parseInt(m.slice(5), 10) - 1] + " " + m.slice(0, 4);}
+  var monthName = SHARE.monthName;
   /* exact decimal string "1234.5" -> "1 234,5" */
   function fmt(s){
     if(s === null || s === undefined)return "—";
@@ -1663,9 +1901,9 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
       save:el("button", {"class":"btn primary", type:"button"}, "Зберегти"),
       undo:el("button", {"class":"btn", type:"button"}, "Скасувати"),
       note:el("span", {"class":"note"}), msg:el("p", {role:"status"})};
+    b.act = el("div", {"class":"sb-act"}, [b.save, b.undo, b.note]);
     b.node = el("div", {"class":"card savebar"}, [
-      el("div", {"class":"sb-top"}, [el("div", {"class":"sb-info"}, [b.label, b.st]), b.sum]),
-      el("div", {"class":"sb-act"}, [b.save, b.undo, b.note]), b.msg]);
+      el("div", {"class":"sb-top"}, [el("div", {"class":"sb-info"}, [b.label, b.st]), b.sum]), b.act, b.msg]);
     b.save.addEventListener("click", function(){doSave(st);});
     b.undo.addEventListener("click", function(){
       if(!window.confirm("Скасувати незбережені зміни за " + monthName(st.m) + "?"))return;
@@ -1760,6 +1998,10 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
     box.appendChild(reasons);
     var bar = saveBar(st);
     box.appendChild(bar.node);
+    /* «Надіслати»: only a saved, complete month without errors; otherwise disabled with the reason */
+    var shareBtn = el("button", {"class":"btn", type:"button"}, "Надіслати");
+    shareBtn.addEventListener("click", function(){openShare(addr, m);});
+    bar.act.insertBefore(shareBtn, bar.note);
 
     function keyOf(sv, issue){
       var k = sv.type === "meter" ? (issue.reg ? ENTRY.key("r", sv.id, issue.reg) : null) : sv.type === "manual" ? ENTRY.key("man", sv.id) : null;
@@ -1804,6 +2046,10 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
       bar.st.textContent = "";bar.st.appendChild(status(c.status));
       bar.sum.textContent = c.total !== null ? CALC.money(c.total) + " грн" : "—";
       bar.update(ch);
+      var whyNot = ch.keys.length ? "Надіслати можна після збереження змін." : SHARE.reason(addr, m);
+      shareBtn.disabled = saving || !!whyNot;
+      shareBtn.title = whyNot || "Картинка або посилання для перегляду";
+      if(whyNot && !ch.keys.length && !saving)bar.note.textContent = whyNot;
     };
     st.update();
   }
@@ -2430,6 +2676,233 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
     box.appendChild(el("div", {"class":"row"}, [btn, out]));
     box.appendChild(msg);
     return box;
+  }
+
+  /* ---- Надіслати: the month as a PNG and as a read-only link ---- */
+  /* read-only table of a shared month (the same columns as the image); every text goes in through textContent */
+  function shareTable(sh){
+    var SHORT = ["", "Попер.", "Поточ.", "Різниця", "Тариф", "Сума"];
+    var head = el("div", {"class":"sh-r sh-h", role:"row"}, SHARE.HEAD.map(function(h, i){
+      return i ? el("div", {"class":"c", role:"columnheader"}, [el("span", {"class":"lg"}, h), el("span", {"class":"sm", "aria-hidden":"true"}, SHORT[i])])
+        : el("div", {"class":"nm", role:"columnheader"}, h);
+    }));
+    var rows = sh.rows.map(function(r){
+      var c = SHARE.cells(r);
+      if(r.prev === null)return el("div", {"class":"sh-r sum", role:"row"}, [el("div", {"class":"nm", role:"cell"}, c[0]), el("div", {"class":"c", role:"cell"}, c[5])]);
+      return el("div", {"class":"sh-r", role:"row"}, c.map(function(t, i){return el("div", {"class":i ? "c" : "nm", role:"cell"}, t);}));
+    });
+    var tot = el("div", {"class":"sh-r sh-t", role:"row"}, [el("div", {"class":"nm", role:"cell"}, "Разом"), el("div", {"class":"c", role:"cell"}, CALC.money(sh.total) + " грн")]);
+    return el("div", {"class":"card"}, [
+      el("div", {"class":"sh-cap"}, [el("h1", null, SHARE.title(sh)), el("div", {"class":"small muted"}, "Комунальні платежі")]),
+      el("div", {"class":"sh", role:"table", "aria-label":SHARE.title(sh)}, [head].concat(rows, [tot]))]);
+  }
+
+  /* the page for a #v= link */
+  function viewer(payload){
+    window.addEventListener("hashchange", function(){location.reload();});
+    var box = document.getElementById("viewer"), slot = el("div", {"class":"card muted", role:"status"}, "Відкриваю…");
+    box.hidden = false;
+    box.appendChild(el("p", {"class":"note"}, "Перегляд. Дані з посилання"));
+    box.appendChild(slot);
+    SHARE.decode(payload).then(function(sh){
+      document.title = SHARE.title(sh) + " · Комуналка";
+      box.replaceChild(shareTable(sh), slot);
+    }, function(e){
+      box.replaceChild(el("div", {"class":"card", role:"alert"}, [el("h2", null, "Не вдалося відкрити посилання"),
+        el("p", null, e && e.kind ? e.message : "Посилання пошкоджене або неповне. Попросіть надіслати його ще раз.")]), slot);
+    });
+  }
+
+  /* PNG of the month: always light colours; laid out at ≥ 540 css px (columns measured), drawn at devicePixelRatio, at least ~1080 px wide */
+  var IMG = {bg:"#FFFFFF", ink:"#17202F", muted:"#5E6A7D", line:"#D9DEE6", strong:"#AEB6C2", font:'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'};
+  function shareImage(sh){
+    var cv = document.createElement("canvas"), g = cv.getContext("2d");
+    var PAD = 32, GAP = 18, NAME_MAX = 230, LH = 21, RP = 9, MIN_W = 540;
+    function font(weight, px){g.font = weight + " " + px + "px " + IMG.font;}
+    function wd(t){return g.measureText(String(t).replace(/\u202f/g, " ")).width;}
+    function wrap(t, max){
+      var lines = [], cur = "";
+      String(t).split(/\s+/).forEach(function(w){
+        var next = cur ? cur + " " + w : w;
+        if(cur && wd(next) > max){lines.push(cur);cur = w;}else cur = next;
+      });
+      lines.push(cur);
+      return lines;
+    }
+    var cells = sh.rows.map(SHARE.cells), H = SHARE.HEAD, w = [0, 0, 0, 0, 0, 0], nameW = 0, word = 0;
+    font("600", 12);
+    H.forEach(function(h, i){w[i] = wd(h);});
+    nameW = w[0];
+    font("400", 15);
+    cells.forEach(function(c){
+      nameW = Math.max(nameW, Math.min(NAME_MAX, wd(c[0])));
+      c[0].split(/\s+/).forEach(function(x){word = Math.max(word, wd(x));});
+      for(var i = 1;i < 6;i++)w[i] = Math.max(w[i], wd(c[i]));
+    });
+    font("700", 18);
+    var totText = CALC.money(sh.total) + " грн";
+    w[5] = Math.max(w[5], wd(totText) - w[4] - GAP); // the total may spill into the tariff column, not further
+    nameW = Math.ceil(Math.max(nameW, word));
+    var numW = 0;
+    for(var i = 1;i < 6;i++){w[i] = Math.ceil(w[i]);numW += GAP + w[i];}
+    var W = Math.max(MIN_W, PAD * 2 + nameW + numW);
+    nameW = W - PAD * 2 - numW; // spare width goes to the name column
+    var right = [PAD + nameW];
+    for(i = 1;i < 6;i++)right[i] = right[i - 1] + GAP + w[i];
+
+    /* layout */
+    font("700", 22);
+    var titleLines = wrap(SHARE.title(sh), W - PAD * 2);
+    font("400", 15);
+    var rowLines = cells.map(function(c){return wrap(c[0], nameW);});
+    var y = PAD, yTitle = y;
+    y += titleLines.length * 28 + 4;
+    var ySub = y;
+    y += 20 + 16;
+    var yHead = y;
+    y += 26;
+    var yRows = [];
+    rowLines.forEach(function(l){yRows.push(y);y += l.length * LH + RP * 2;});
+    var yTot = y;
+    y += 54;
+    var Hh = y + PAD - 14;
+
+    var scale = Math.min(3, Math.max(window.devicePixelRatio || 1, 1080 / W)); // at least ~1080 px wide, crisper on 3× screens
+    cv.width = Math.round(W * scale);cv.height = Math.round(Hh * scale);
+    g.scale(scale, scale);
+    g.fillStyle = IMG.bg;g.fillRect(0, 0, W, Hh);
+    g.textBaseline = "alphabetic";
+    /* U+202F (thousands) is nearly invisible in canvas fonts, so the image uses a plain space */
+    function text(t, x, yy, align, color){g.textAlign = align || "left";g.fillStyle = color || IMG.ink;g.fillText(String(t).replace(/\u202f/g, " "), x, yy);}
+    function hline(yy, color, thick){g.fillStyle = color;g.fillRect(PAD, yy, W - PAD * 2, thick);}
+
+    font("700", 22);
+    titleLines.forEach(function(t, k){text(t, PAD, yTitle + 22 + k * 28);});
+    font("400", 14);
+    text("Комунальні платежі", PAD, ySub + 15, "left", IMG.muted);
+    font("600", 12);
+    H.forEach(function(h, k){text(h, k ? right[k] : PAD, yHead + 14, k ? "right" : "left", IMG.muted);});
+    hline(yHead + 25, IMG.line, 1);
+    cells.forEach(function(c, r){
+      var top = yRows[r];
+      if(r)hline(top, IMG.line, 1);
+      font("400", 15);
+      rowLines[r].forEach(function(t, k){text(t, PAD, top + RP + 15 + k * LH);});
+      for(var k = 1;k < 6;k++){
+        if(!c[k])continue;
+        font(k === 5 ? "600" : "400", 15);
+        text(c[k], right[k], top + RP + 15, "right");
+      }
+    });
+    hline(yTot, IMG.strong, 2);
+    font("700", 18);
+    text("Разом", PAD, yTot + 32);
+    text(totText, right[5], yTot + 32, "right");
+    return cv;
+  }
+
+  function linkBase(){return /^https?:$/.test(location.protocol) ? location.origin + location.pathname : SHARE.HOME;}
+  /* clipboard, then the old execCommand way (inside the dialog: the rest of the page is inert while it is open) */
+  function copyText(text, host){
+    function legacy(){
+      var t = el("textarea", {readonly:"", style:"position:fixed;top:0;left:0;width:1px;height:1px;opacity:0"});
+      t.value = text;host.appendChild(t);t.select();
+      var done = false;
+      try{done = document.execCommand("copy");}catch(e){}
+      host.removeChild(t);
+      if(!done)throw new Error("copy");
+    }
+    try{if(navigator.clipboard && navigator.clipboard.writeText)return navigator.clipboard.writeText(text).then(null, legacy);}catch(e){}
+    return Promise.resolve().then(legacy);
+  }
+
+  /* the «Надіслати» sheet: preview of the image first, then «Картинка», «Посилання» or «Обидва» */
+  function openShare(addr, m){
+    var sh;
+    try{sh = SHARE.buildShare(addr, m);}catch(e){window.alert(e.message);return;}
+    var t = SHARE.title(sh), file = "komunalka-" + m + ".png", st = {url:null, file:null, link:null};
+    var hid = uid();
+    var frame = el("div", {"class":"sh-frame"}, el("p", {"class":"note", role:"status"}, "Готую картинку…"));
+    var bImg = el("button", {"class":"btn primary", type:"button", disabled:""}, "Картинка");
+    var bLink = el("button", {"class":"btn", type:"button", disabled:""}, "Посилання");
+    var bBoth = el("button", {"class":"btn", type:"button", disabled:""}, "Обидва");
+    var close = el("button", {"class":"x", type:"button", "aria-label":"Закрити"}, "✕");
+    var warn = el("p", {"class":"note lv-warning", hidden:""}), msg = el("p", {"class":"note", role:"status", "aria-live":"polite"});
+    var copyBox = el("div", {hidden:""});
+    var d = el("dialog", {"class":"sheet", "aria-labelledby":hid}, [
+      el("div", {"class":"sheet-h"}, [el("h2", {id:hid}, "Надіслати · " + sh.month), close]),
+      frame,
+      el("div", {"class":"sheet-act"}, [bImg, bLink, bBoth]),
+      el("p", {"class":"note"}, "Посилання відкриває лише цю таблицю для перегляду — без входу й без доступу до ваших даних. Номери особових рахунків не надсилаються."),
+      warn, msg, copyBox]);
+    document.body.appendChild(d);
+
+    function ready(){bImg.disabled = !st.file;bLink.disabled = !st.link;bBoth.disabled = !(st.file && st.link);}
+    function say(text, err){msg.textContent = text;msg.className = "note " + (err ? "msg-err" : text ? "msg-ok" : "");}
+    function shut(){if(d.open && d.close)d.close();else cleanup();}
+    function cleanup(){if(st.url)URL.revokeObjectURL(st.url);if(d.parentNode)d.parentNode.removeChild(d);}
+    d.addEventListener("close", cleanup);
+    /* a tap on the backdrop (outside the sheet's box; the sheet's own padding is also the dialog element) */
+    d.addEventListener("click", function(e){
+      if(e.target !== d)return;
+      var r = d.getBoundingClientRect();
+      if(e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)shut();
+    });
+    close.addEventListener("click", shut);
+    if(d.showModal)d.showModal();else d.setAttribute("open", "");
+
+    /* the image */
+    try{
+      shareImage(sh).toBlob(function(blob){
+        if(!blob){frame.firstChild.textContent = "Не вдалося створити картинку.";return;}
+        st.url = URL.createObjectURL(blob);
+        try{st.file = new File([blob], file, {type:"image/png"});}catch(e){st.file = blob;}
+        frame.textContent = "";
+        frame.appendChild(el("img", {"class":"sh-prev", src:st.url, alt:"Картинка: " + t + ", разом " + CALC.money(sh.total) + " грн"}));
+        ready();
+      }, "image/png");
+    }catch(e){frame.firstChild.textContent = "Не вдалося створити картинку: " + (e && e.message || e);}
+    /* the link */
+    SHARE.encode(sh).then(function(p){
+      st.link = SHARE.link(p, linkBase());
+      if(st.link.length > 2000){
+        warn.textContent = "Посилання довге (" + st.link.length + " символів) — деякі месенджери можуть його обрізати. Надійніше надіслати картинку.";
+        warn.hidden = false;
+      }
+      ready();
+    }, function(e){warn.textContent = "Не вдалося створити посилання: " + (e && e.message || e);warn.hidden = false;});
+
+    function canShare(data){try{return !!(navigator.share && navigator.canShare && navigator.canShare(data));}catch(e){return false;}}
+    function aborted(e){return e && e.name === "AbortError";}
+    function download(){
+      var a = el("a", {href:st.url, download:file});
+      d.appendChild(a);a.click();d.removeChild(a);
+    }
+    function copyLink(prefix){
+      return copyText(st.link, d).then(function(){say((prefix || "") + "Посилання скопійовано ✓ Вставте його в повідомлення.");}, function(){
+        say((prefix || "") + "Не вдалося скопіювати посилання автоматично — скопіюйте його тут:", true);
+        var inp = el("input", {readonly:"", "aria-label":"Посилання"});inp.value = st.link;
+        copyBox.textContent = "";copyBox.appendChild(inp);copyBox.hidden = false;
+        inp.focus();inp.select();
+      });
+    }
+    function share(data, fallback){
+      say("");
+      navigator.share(data).then(function(){say("Надіслано ✓");}, function(e){if(!aborted(e))fallback();});
+    }
+    function saveImage(){download();say("Картинку збережено: " + file);}
+    function both(){download();copyLink("Картинку збережено: " + file + ". ");}
+    bImg.addEventListener("click", function(){
+      var data = {files:[st.file], title:t};
+      if(canShare(data))share(data, saveImage);else saveImage();
+    });
+    bLink.addEventListener("click", function(){
+      if(navigator.share)share({title:t, url:st.link}, copyLink);else copyLink();
+    });
+    bBoth.addEventListener("click", function(){
+      var data = {files:[st.file], title:t, text:t + ": " + CALC.money(sh.total) + " грн\n" + st.link};
+      if(canShare(data))share(data, both);else both();
+    });
   }
 
   /* Unsaved changes survive a reload as drafts, but still ask before leaving. */
