@@ -1,4 +1,4 @@
-/* Extracts the CALC and DATA blocks from index.html so Node tests and tools run the exact code the page runs.
+/* Extracts the CALC, DATA and ENTRY blocks from index.html so Node tests and tools run the exact code the page runs.
    Each block is marked by an opening and an END comment that must occur exactly once in index.html. */
 "use strict";
 var fs = require("fs");
@@ -16,13 +16,14 @@ function source(name, html){
   return html.slice(html.indexOf(open) + open.length, html.indexOf(close));
 }
 
-/* {CALC, DATA, src:{CALC, DATA}} evaluated from index.html */
+/* {CALC, DATA, ENTRY, src:{CALC, DATA, ENTRY}} evaluated from index.html */
 function load(){
   var html = fs.readFileSync(HTML, "utf8");
-  var src = {CALC:source("CALC", html), DATA:source("DATA", html)};
+  var src = {CALC:source("CALC", html), DATA:source("DATA", html), ENTRY:source("ENTRY", html)};
   var CALC = new Function("return (" + src.CALC + ")();")();
   var DATA = new Function("return (" + src.DATA + ");")()(CALC);
-  return {CALC:CALC, DATA:DATA, src:src};
+  var ENTRY = new Function("return (" + src.ENTRY + ");")()(CALC);
+  return {CALC:CALC, DATA:DATA, ENTRY:ENTRY, src:src};
 }
 
 module.exports = {source:source, load:load};

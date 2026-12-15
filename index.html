@@ -85,8 +85,6 @@ input[type="checkbox"]{width:20px;height:20px;min-height:0;margin:0;accent-color
 .st-error{color:var(--err);background:var(--err-soft)}
 .lv-error{color:var(--err)}
 .lv-missing,.lv-warning{color:var(--warn)}
-.total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
-.total .sum{font-size:26px;font-weight:700}
 
 /* Tables */
 .tbl{width:100%;border-collapse:collapse;font-size:14px}
@@ -103,15 +101,49 @@ input[type="checkbox"]{width:20px;height:20px;min-height:0;margin:0;accent-color
 .tbl .yr td:last-child{padding-right:8px}
 .tbl a{text-decoration:none}
 .tbl a:hover{text-decoration:underline}
-/* Month table on phones: the label takes its own line, the 5 numbers share the next one. */
-@media (max-width:559px){
-  .lines,.lines thead,.lines tbody,.lines tfoot{display:block}
-  .lines tr{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
-  .lines thead th:first-child{display:none}
-  .lines .ln td:first-child{grid-column:1/-1;padding-bottom:0;padding-left:0}
-  .lines .svc,.lines tfoot tr{grid-template-columns:1fr auto}
-  .lines td{padding-left:2px;padding-right:2px}
-  .lines .ln td:not(:first-child){font-size:13px}
+
+/* Entry forms (Місяць, Звірка) */
+.svc-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.svc-h h2{margin:0}
+.svc-h .amt{font-weight:700;white-space:nowrap}
+.card > .fr + .fr{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.fr{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,168px);gap:4px 12px;align-items:center}
+.fr .lab{font-weight:600;font-size:15px}
+.fr .sub{font-size:13px;color:var(--muted)}
+.fr .det,.fmsg{grid-column:1/-1;font-size:13px}
+.fr .det{color:var(--muted)}
+.fmsg:empty{display:none}
+.fmsg.lv-error,.fmsg.lv-warning{font-weight:600}
+input.inum{text-align:right;font-variant-numeric:tabular-nums;font-size:17px}
+input[aria-invalid="true"]{border-color:var(--err);background:var(--err-soft)}
+input.is-dirty{border-color:var(--acc)}
+input.is-warn{border-color:var(--warn)}
+.savebar{position:sticky;bottom:calc(var(--nav-h) + 8px + env(safe-area-inset-bottom,0px));z-index:4;box-shadow:0 4px 18px rgba(0,0,0,.14);padding:10px 14px}
+.card.savebar > * + *{margin-top:8px}
+.sb-top{display:flex;justify-content:space-between;align-items:center;gap:8px 12px}
+.sb-info{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:13px;color:var(--muted)}
+.sb-sum{font-size:21px;font-weight:700;white-space:nowrap}
+.sb-act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sb-act .note{flex:1 1 110px}
+.msg-ok{color:var(--ok);font-weight:600}
+.note{font-size:13px;color:var(--muted)}
+/* Reconciliation rows: name on its own line on phones, then calculated | bill | difference. */
+.rc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.rc:first-child{border-top:0;padding-top:0}
+.rc .nm{grid-column:1/-1;font-weight:700}
+.rc .c{text-align:right;font-variant-numeric:tabular-nums}
+.rc .cap{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.rc-head{display:none}
+.rc-head + .rc{border-top:0;padding-top:0}
+.rc.tot{border-top:2px solid var(--line);font-weight:700}
+.d-pos{color:var(--warn)}
+.d-zero{color:var(--ok)}
+@media (min-width:560px){
+  .rc{grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr))}
+  .rc .nm{grid-column:auto}
+  .rc .cap{display:none}
+  .rc-head{display:grid;font-size:12px;color:var(--muted);font-weight:600;padding-top:0;border-top:0}
+  .rc-head + .rc{border-top:1px solid var(--line);padding-top:10px}
 }
 
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:1px solid var(--line);
@@ -124,6 +156,7 @@ input[type="checkbox"]{width:20px;height:20px;min-height:0;margin:0;accent-color
   .nav{position:sticky;top:65px;bottom:auto;width:calc(100% - 32px);max-width:var(--w);margin:12px auto 0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
   .nav a{min-height:48px;flex-direction:row;gap:8px;font-size:14px}
   main{padding-bottom:48px}
+  .savebar{bottom:12px}
 }
 </style>
 </head>
@@ -179,7 +212,7 @@ input[type="checkbox"]{width:20px;height:20px;min-height:0;margin:0;accent-color
     </section>
     <section id="scr-recon" data-screen="recon" hidden>
       <h1>Звірка</h1>
-      <div class="card stub"><p>Тут буде порівняння рахунку від власника з розрахованою сумою: різниця за кожною послугою й загалом.</p></div>
+      <div class="stack" id="reconBody"></div>
     </section>
     <section id="scr-history" data-screen="history" hidden>
       <h1>Історія</h1>
@@ -331,6 +364,20 @@ var CALC = (/*CALC*/function(){
       out.total = add(out.cons, out.old.cons);
     }
     return out;
+  }
+
+  /* Previous reading of a register for month m: what this month's consumption is counted from.
+     -> {value:"123.4", m:"YYYY-MM"} | {value, m:null} (start of the meter; newMeter: it replaced an older one) | {err} | null (unknown register) */
+  function prevReading(addr, svcId, regId, m){
+    var svc = (addr && addr.services || []).filter(function(s){return s && s.id === svcId;})[0];
+    var reg = svc && (svc.regs || []).filter(function(r){return r && r.id === regId;})[0];
+    if(!reg)return null;
+    var ix = index(addr), st = startFor(reg, m);
+    var p = lastReading(ix, svcId, regId, m, st && st.from);
+    if(p)return p.d ? {value:str(p.d), m:p.m} : {err:"некоректний попередній показник (" + p.m + ")"};
+    if(!st)return {err:"немає попереднього показника"};
+    var d = dec(st.start);
+    return d ? {value:str(d), m:null, newMeter:!!startBefore(reg, st)} : {err:"некоректний початковий показник"};
   }
 
   /* Warning: this month's consumption > 2 x average of the last (up to) 3 earlier months with data. */
@@ -488,7 +535,8 @@ var CALC = (/*CALC*/function(){
   }
 
   return {STATUS:STATUS, D:D, kop:kop, isMonth:isMonth, isActive:isActive, tariffFor:tariffFor,
-    calcMonth:calcMonth, reconcile:reconcile, yearSummary:yearSummary, monthsOf:monthsOf, nextMonth:nextMonth, money:money};
+    calcMonth:calcMonth, reconcile:reconcile, yearSummary:yearSummary, monthsOf:monthsOf, nextMonth:nextMonth, money:money,
+    prevReading:prevReading};
 }/*END CALC*/)();
 
 /* Data layer: base64/UTF-8, GitHub Contents API (load / save with conflict retry), schema v1 validation.
@@ -745,6 +793,203 @@ var DATA = (/*DATA*/function(CALC){
   return {store:store, validate:validate, encode:encode, decode:decode, FILE:FILE};
 }/*END DATA*/)(CALC);
 
+/* Data entry: form fields of a month, parsing what was typed, the change set, the save mutator, live preview, drafts.
+   No DOM and no globals; storage (localStorage-like) is injected. Extracted and tested by tests/entry.test.js. */
+var ENTRY = (/*ENTRY*/function(CALC){
+  "use strict";
+  var D = CALC.D, ZERO = D.dec(0), KINDS = {r:1, man:1, bill:1};
+  function present(v){return v !== undefined && v !== null && v !== "";}
+  function isObj(o){return !!o && typeof o === "object" && !Array.isArray(o);}
+
+  /* A field is one stored value: r (reading of service s, register g), man (manual amount of s), bill (landlord's amount for s).
+     Its key is a JSON array, so any id is safe in it. */
+  function key(f, s, g){return JSON.stringify(f === "r" ? [f, s, g] : [f, s]);}
+  function unkey(k){
+    var a;
+    try{a = JSON.parse(k);}catch(e){return null;}
+    if(!Array.isArray(a) || !KINDS[a[0]] || typeof a[1] !== "string" || (a[0] === "r") !== (typeof a[2] === "string"))return null;
+    return {k:k, f:a[0], s:a[1], g:a[0] === "r" ? a[2] : undefined};
+  }
+
+  /* Typed text -> {empty:true} | {value: number|string, d} | {err}. Comma or dot, spaces allowed ("1 234,5").
+     The value is a JSON number when that is exact, else the exact decimal string. Only bills may be negative. */
+  function parse(text, f){
+    var t = text === undefined || text === null ? "" : String(text).trim();
+    if(!t)return {empty:true};
+    var d = D.dec(t);
+    if(!d)return {err:"не число"};
+    if(f !== "bill" && D.cmp(d, ZERO) < 0)return {err:f === "r" ? "показник не може бути відʼємним" : "сума не може бути відʼємною"};
+    var s = D.str(d), n = Number(s);
+    return {value:String(n) === s ? n : s, d:d};
+  }
+  /* stored value -> text for an input: "12,5" */
+  function toText(v){
+    if(!present(v))return "";
+    var d = D.dec(v);
+    return d ? D.str(d).replace(".", ",") : String(v);
+  }
+
+  function findAddr(data, id){return (data && Array.isArray(data.addresses) ? data.addresses : []).filter(function(a){return isObj(a) && a.id === id;})[0] || null;}
+  function findMonth(addr, m){return (addr && Array.isArray(addr.months) ? addr.months : []).filter(function(mo){return isObj(mo) && mo.m === m;})[0] || null;}
+  function saved(addr, m, fld){
+    var mo = findMonth(addr, m), o = mo && mo[fld.f];
+    if(!isObj(o))return undefined;
+    if(fld.f === "r"){o = o[fld.s];return isObj(o) ? o[fld.g] : undefined;}
+    return o[fld.s];
+  }
+
+  /* Fields of a form. kind "month": a reading per active register of each active meter service, an amount per active manual service.
+     kind "recon": a bill per active service, plus services already billed this month. */
+  function fields(addr, m, kind){
+    var out = [], seen = {}, svcs = addr && Array.isArray(addr.services) ? addr.services.filter(isObj) : [];
+    function push(f, svc, reg, id){var x = {k:key(f, id || svc.id, reg && reg.id), f:f, s:id || svc.id, g:reg ? reg.id : undefined, svc:svc, reg:reg || null};out.push(x);seen[x.s] = true;}
+    svcs.forEach(function(s){
+      if(!CALC.isActive(s, m))return;
+      if(kind === "recon")push("bill", s);
+      else if(s.type === "meter")(Array.isArray(s.regs) ? s.regs : []).forEach(function(r){if(isObj(r) && CALC.isActive(r, m))push("r", s, r);});
+      else if(s.type === "manual")push("man", s);
+    });
+    var mo = findMonth(addr, m);
+    if(kind === "recon" && mo && isObj(mo.bill))Object.keys(mo.bill).forEach(function(id){
+      if(seen[id] || !present(mo.bill[id]))return;
+      push("bill", svcs.filter(function(s){return s.id === id;})[0] || null, null, id);
+    });
+    return out;
+  }
+
+  /* What the typed values (key -> text) change compared with the saved month.
+     -> {set:[{f,s,g,value}], del:[{f,s,g}], bad:[{f,s,g,value:text}], errors:{key: msg}, keys:[keys that differ from saved]}
+     Empty text removes a stored value; text equal to the saved value is no change. */
+  function changes(addr, m, values){
+    var out = {set:[], del:[], bad:[], errors:{}, keys:[]};
+    Object.keys(values || {}).forEach(function(k){
+      var fld = unkey(k);
+      if(!fld)return;
+      var text = String(values[k] === undefined || values[k] === null ? "" : values[k]).trim();
+      var p = parse(text, fld.f), raw = saved(addr, m, fld), q = parse(toText(raw), fld.f);
+      var x = {f:fld.f, s:fld.s, g:fld.g};
+      if(p.empty){if(present(raw)){out.del.push(x);out.keys.push(k);}return;}
+      if(p.err){
+        if(q.err && text === toText(raw))return; // the same invalid value that is already stored
+        x.value = text;out.bad.push(x);out.errors[k] = p.err;out.keys.push(k);return;
+      }
+      if(q.d && D.cmp(p.d, q.d) === 0)return;
+      x.value = p.value;out.set.push(x);out.keys.push(k);
+    });
+    return out;
+  }
+  /* values without the entries that change nothing (what is worth keeping in a draft) */
+  function prune(addr, m, values){
+    var ch = changes(addr, m, values), out = {};
+    ch.keys.forEach(function(k){out[k] = values[k];});
+    return out;
+  }
+
+  /* The save mutator: writes a change set into month m of address addrId in `data` (in place).
+     Only the fields in the change set are touched, so on a conflict it applies cleanly to fresh data:
+     other months, other fields and unknown fields stay as they are. A missing month is inserted in order;
+     emptied r/man/bill objects are dropped, and so is a month left with nothing but "m".
+     withBad: also write invalid text (for the live preview, so the calculation flags it). */
+  function apply(data, addrId, m, ch, withBad){
+    if(!CALC.isMonth(m))throw new Error("Некоректний місяць " + m + ".");
+    var addr = findAddr(data, addrId);
+    if(!addr)throw new Error("Адресу не знайдено в даних: можливо, її змінили на іншому пристрої. Оновіть дані.");
+    if(addr.months === undefined)addr.months = [];
+    if(!Array.isArray(addr.months))throw new Error("Список місяців у даних пошкоджений, збереження скасовано.");
+    var mo = findMonth(addr, m);
+    if(!mo){
+      mo = {m:m};
+      var at = 0;
+      while(at < addr.months.length && !(isObj(addr.months[at]) && typeof addr.months[at].m === "string" && addr.months[at].m > m))at++;
+      addr.months.splice(at, 0, mo);
+    }
+    function obj(holder, name){
+      if(holder[name] === undefined || holder[name] === null)holder[name] = {};
+      if(!isObj(holder[name]))throw new Error("Дані місяця " + m + " пошкоджені (" + name + "), збереження скасовано.");
+      return holder[name];
+    }
+    function put(x){
+      if(x.f === "r")obj(obj(mo, "r"), x.s)[x.g] = x.value;
+      else obj(mo, x.f)[x.s] = x.value;
+    }
+    (ch.set || []).forEach(put);
+    if(withBad)(ch.bad || []).forEach(put);
+    (ch.del || []).forEach(function(x){
+      var o = mo[x.f];
+      if(!isObj(o))return;
+      if(x.f === "r"){if(isObj(o[x.s])){delete o[x.s][x.g];if(!Object.keys(o[x.s]).length)delete o[x.s];}}
+      else delete o[x.s];
+    });
+    ["r", "man", "bill"].forEach(function(f){if(isObj(mo[f]) && !Object.keys(mo[f]).length)delete mo[f];});
+    if(Object.keys(mo).length === 1)addr.months.splice(addr.months.indexOf(mo), 1);
+    return data;
+  }
+
+  /* A copy of the address with the typed values applied (invalid text included), for live amounts and totals. */
+  function preview(addr, m, ch){
+    var copy = JSON.parse(JSON.stringify(addr));
+    apply({addresses:[copy]}, copy.id, m, ch, true);
+    return copy;
+  }
+
+  /* Month that "Новий місяць" creates: the one after the latest month with data;
+     with no data yet, the first month of the earliest active service, else `today` ("YYYY-MM"). */
+  function newMonth(addr, today){
+    var ms = (addr && Array.isArray(addr.months) ? addr.months : []).filter(function(mo){return isObj(mo) && CALC.isMonth(mo.m);}).map(function(mo){return mo.m;}).sort();
+    if(ms.length)return CALC.nextMonth(ms[ms.length - 1]);
+    var fs = (addr && Array.isArray(addr.services) ? addr.services : []).filter(function(s){return isObj(s) && CALC.isMonth(s.from);}).map(function(s){return s.from;}).sort();
+    return fs.length && fs[0] < today ? fs[0] : today;
+  }
+
+  /* Commit message: "Показники 2026-12 · Назва" / "Звірка 2026-12 · Назва" */
+  function message(kind, m, addr){return (kind === "recon" ? "Звірка " : "Показники ") + m + " · " + (addr && (addr.name || addr.id) || "");}
+
+  /* ---- drafts: unsaved typed values per form, address and month, kept in storage across reloads ---- */
+  var PREFIX = "komunalka.draft.";
+  function drafts(storage, scope){
+    scope = scope || "";
+    function sk(kind, a, m){return PREFIX + JSON.stringify([scope, kind, a, m]);}
+    function all(){
+      var out = [];
+      try{for(var i = 0;i < storage.length;i++){var x = storage.key(i);if(x && x.indexOf(PREFIX) === 0)out.push(x);}}catch(e){}
+      return out;
+    }
+    function parts(x){
+      var a;
+      try{a = JSON.parse(x.slice(PREFIX.length));}catch(e){return null;}
+      return Array.isArray(a) && a.length === 4 ? {skey:x, scope:a[0], kind:a[1], addr:a[2], m:a[3]} : null;
+    }
+    function mine(){return all().map(parts).filter(function(p){return p && p.scope === scope && CALC.isMonth(p.m);});}
+    return {
+      get:function(kind, a, m){
+        try{var o = JSON.parse(storage.getItem(sk(kind, a, m)) || "null");return isObj(o) && isObj(o.f) ? o.f : {};}catch(e){return {};}
+      },
+      /* an empty draft is removed; false if storage refused (full, private mode) */
+      put:function(kind, a, m, values){
+        try{
+          if(!values || !Object.keys(values).length)storage.removeItem(sk(kind, a, m));
+          else storage.setItem(sk(kind, a, m), JSON.stringify({v:1, f:values}));
+          return true;
+        }catch(e){return false;}
+      },
+      clear:function(kind, a, m){try{storage.removeItem(sk(kind, a, m));}catch(e){}},
+      /* [{kind, addr, m}] of this scope */
+      list:function(){return mine().map(function(p){return {kind:p.kind, addr:p.addr, m:p.m};});},
+      /* sorted months of an address that have a draft (of `kind`, or any) */
+      months:function(a, kind){
+        var set = {};
+        mine().forEach(function(p){if(p.addr === a && (!kind || p.kind === kind))set[p.m] = true;});
+        return Object.keys(set).sort();
+      },
+      /* every draft of every scope (logout) */
+      clearAll:function(){all().forEach(function(x){try{storage.removeItem(x);}catch(e){}});}
+    };
+  }
+
+  return {key:key, parse:parse, toText:toText, fields:fields, saved:saved, changes:changes, prune:prune, apply:apply,
+    preview:preview, newMonth:newMonth, message:message, drafts:drafts};
+}/*END ENTRY*/)(CALC);
+
 /* ---- UI shell ---- */
 (function(){
   "use strict";
@@ -783,7 +1028,18 @@ var DATA = (/*DATA*/function(CALC){
   function lsDel(k){try{localStorage.removeItem(k);}catch(e){}}
   function $(id){return document.getElementById(id);}
   var form = $("loginForm"), fOwner = $("fOwner"), fToken = $("fToken"), fRepo = $("fRepo"), loginErr = $("loginErr"), loginBtn = $("loginBtn");
-  var store = null, problems = [], ui = {addr:lsGet(K.addr), month:null, archived:lsGet(K.arch) === "1"};
+  var store = null, problems = [], ui = {addr:lsGet(K.addr), month:null, extra:null, archived:lsGet(K.arch) === "1"};
+  /* Drafts live in localStorage; if it is unavailable (some private modes) they are kept in memory for this tab only. */
+  var LS = (function(){
+    try{var t = window.localStorage, k = "komunalka.test";t.setItem(k, "1");t.removeItem(k);return t;}catch(e){}
+    var keys = [], vals = {};
+    var mem = {length:0, key:function(i){return keys[i] === undefined ? null : keys[i];},
+      getItem:function(k){return Object.prototype.hasOwnProperty.call(vals, k) ? vals[k] : null;},
+      setItem:function(k, v){if(!Object.prototype.hasOwnProperty.call(vals, k))keys.push(k);vals[k] = String(v);mem.length = keys.length;},
+      removeItem:function(k){if(!Object.prototype.hasOwnProperty.call(vals, k))return;delete vals[k];keys.splice(keys.indexOf(k), 1);mem.length = keys.length;}};
+    return mem;
+  })();
+  var drafts = null, saving = false, flash = {};
 
   function view(name){
     $("login").hidden = name !== "login";
@@ -793,12 +1049,12 @@ var DATA = (/*DATA*/function(CALC){
     $("logoutBtn").hidden = name === "login";
   }
   function setErr(msg){loginErr.textContent = msg || "";loginErr.hidden = !msg;}
-  function showLogin(msg){store = null;clearApp();view("login");setErr(msg);}
-  function clearApp(){["banner", "addrBar", "monthBody", "historyBody", "connCard"].forEach(function(id){$(id).textContent = "";});}
+  function showLogin(msg){store = null;saving = false;flash = {};clearApp();view("login");setErr(msg);}
+  function clearApp(){["banner", "addrBar", "monthBody", "reconBody", "historyBody", "connCard"].forEach(function(id){$(id).textContent = "";});}
 
   function connect(cfg){
     var s = DATA.store({owner:cfg.owner, repo:cfg.repo, token:cfg.token, fetch:function(u, o){return window.fetch(u, o);}});
-    return s.load().then(function(){store = s;problems = DATA.validate(s.data());view("app");render();});
+    return s.load().then(function(){store = s;drafts = ENTRY.drafts(LS, s.where);problems = DATA.validate(s.data());view("app");render();});
   }
   /* Chrome/Edge: also offer to save the login via the Credential Management API (others rely on the form submit). */
   function rememberCredential(cfg){
@@ -819,8 +1075,11 @@ var DATA = (/*DATA*/function(CALC){
   });
 
   function logout(){
+    var n = drafts ? drafts.list().length : 0;
+    if(n && !window.confirm("Є незбережені зміни (форм: " + n + "). Під час виходу їх буде стерто з цього браузера. Вийти?"))return;
+    ENTRY.drafts(LS).clearAll();drafts = null;
     [K.owner, K.repo, K.token, K.addr, K.arch].forEach(lsDel);
-    ui = {addr:"", month:null, archived:false};problems = [];
+    ui = {addr:"", month:null, extra:null, archived:false};problems = [];
     form.reset();
     showLogin("");
   }
@@ -871,7 +1130,7 @@ var DATA = (/*DATA*/function(CALC){
     if(!store)return;
     renderBanner();renderBar();
     var addr = currentAddr();
-    safe($("monthBody"), function(){renderMonth(addr);});
+    renderEntry();
     safe($("historyBody"), function(){renderHistory(addr);});
     renderConn();
   }
@@ -893,7 +1152,7 @@ var DATA = (/*DATA*/function(CALC){
       return el("option", {value:a.id}, (a.name || a.id) + (a.archived ? " (архів)" : ""));
     }));
     if(cur)sel.value = cur.id;
-    sel.addEventListener("change", function(){ui.addr = sel.value;ui.month = null;lsSet(K.addr, sel.value);render();});
+    sel.addEventListener("change", function(){ui.addr = sel.value;ui.month = null;ui.extra = null;flash = {};lsSet(K.addr, sel.value);render();});
     bar.appendChild(el("label", {"class":"grow"}, sel));
     if(all.some(function(a){return a.archived;})){
       var cb = el("input", {type:"checkbox", id:"archChk"});
@@ -903,60 +1162,300 @@ var DATA = (/*DATA*/function(CALC){
     }
   }
 
-  function renderMonth(addr){
-    var box = $("monthBody");box.textContent = "";
-    if(!addr)return;
-    var months = CALC.monthsOf(addr);
-    if(!months.length){box.appendChild(el("div", {"class":"card muted"}, "Для цієї адреси ще немає показників."));return;}
-    if(months.indexOf(ui.month) < 0)ui.month = months[months.length - 1];
-    var i = months.indexOf(ui.month);
+  /* ---- Entry forms: Місяць (readings, manual amounts) and Звірка (landlord's bills) ---- */
+  var uidN = 0;
+  function uid(){return "f" + (++uidN);}
+  function todayMonth(){var d = new Date();return d.getFullYear() + "-" + (d.getMonth() < 9 ? "0" : "") + (d.getMonth() + 1);}
+  function signed(k){return k === null || k === undefined ? "—" : (k > 0 ? "+" : "") + CALC.money(k);}
+  function renderEntry(){
+    var addr = currentAddr();
+    safe($("monthBody"), function(){renderMonth(addr);});
+    safe($("reconBody"), function(){renderRecon(addr);});
+  }
+  function afterData(){problems = DATA.validate(store.data());render();}
 
-    var sel = el("select", {"aria-label":"Місяць"}, months.slice().reverse().map(function(m){return el("option", {value:m}, monthName(m));}));
+  /* Months to choose from: those with data, those with a draft, and a new month being entered. */
+  function monthList(addr){
+    var set = {};
+    CALC.monthsOf(addr).forEach(function(m){set[m] = 1;});
+    drafts.months(addr.id).forEach(function(m){set[m] = 1;});
+    if(ui.extra && ui.extra.addr === addr.id)set[ui.extra.m] = 1;
+    return Object.keys(set).sort();
+  }
+  function monthNav(addr, months, extra){
+    var i = months.indexOf(ui.month), withDraft = drafts.months(addr.id), known = {};
+    (addr.months || []).forEach(function(mo){if(mo && mo.m)known[mo.m] = 1;});
+    var sel = el("select", {"aria-label":"Місяць"}, months.slice().reverse().map(function(m){
+      return el("option", {value:m}, monthName(m) + (withDraft.indexOf(m) >= 0 ? " · чернетка" : known[m] ? "" : " · новий"));
+    }));
     sel.value = ui.month;
-    sel.addEventListener("change", function(){ui.month = sel.value;renderMonth(addr);});
+    sel.addEventListener("change", function(){ui.month = sel.value;renderEntry();});
     function step(d, label, text){
       var b = el("button", {"class":"btn", type:"button", "aria-label":label}, text);
       b.disabled = !months[i + d];
-      b.addEventListener("click", function(){ui.month = months[i + d];renderMonth(addr);});
+      b.addEventListener("click", function(){ui.month = months[i + d];renderEntry();});
       return b;
     }
-    box.appendChild(el("div", {"class":"row"}, [step(-1, "Попередній місяць", "‹"), el("label", {"class":"grow"}, sel), step(1, "Наступний місяць", "›")]));
+    return el("div", {"class":"row"}, [step(-1, "Попередній місяць", "‹"), el("label", {"class":"grow"}, sel), step(1, "Наступний місяць", "›"), extra || null]);
+  }
 
-    var c = CALC.calcMonth(addr, ui.month);
-    var rows = [];
-    c.services.forEach(function(s){
-      rows.push(el("tr", {"class":"svc"}, [
-        el("td", {colspan:5}, s.name + (s.unit && s.type === "meter" ? ", " + s.unit : "")),
-        el("td", {"class":"num"}, s.amount !== null ? CALC.money(s.amount) : status(s.status))
-      ]));
-      s.lines.forEach(function(l){
-        var label = l.kind === "fixed" ? "Фіксована плата" : l.kind === "manual" ? "Внесено вручну"
-          : (l.regName || "") + (l.kind === "old" ? " (старий лічильник)" : "");
-        rows.push(el("tr", {"class":"ln num"}, [el("td", null, label), el("td", null, fmt(l.prev)), el("td", null, fmt(l.cur)),
-          el("td", null, fmt(l.cons)), el("td", null, l.kind === "manual" ? "—" : fmt(l.price)), el("td", null, CALC.money(l.amount))]));
-      });
+  /* One rendered form: its typed values (the draft, minus entries equal to the saved data) and its inputs in order. */
+  function formState(kind, addr, m){
+    var st = {kind:kind, addr:addr, m:m, order:[], update:function(){}};
+    st.vals = ENTRY.prune(addr, m, drafts.get(kind, addr.id, m));
+    drafts.put(kind, addr.id, m, st.vals);
+    return st;
+  }
+  function numInput(st, fld, label){
+    var inp = el("input", {"class":"inum", type:"text", inputmode:"decimal", autocomplete:"off", autocorrect:"off", spellcheck:"false", enterkeyhint:"next", "aria-label":label});
+    inp.value = Object.prototype.hasOwnProperty.call(st.vals, fld.k) ? st.vals[fld.k] : ENTRY.toText(ENTRY.saved(st.addr, st.m, fld));
+    inp.addEventListener("input", function(){
+      st.vals[fld.k] = inp.value;
+      st.vals = ENTRY.prune(st.addr, st.m, st.vals);
+      drafts.put(st.kind, st.addr.id, st.m, st.vals);
+      flash[st.kind] = null;
+      st.update();
     });
-    var table = el("table", {"class":"tbl lines"}, [
-      el("thead", null, el("tr", null, ["Послуга", "Попер.", "Поточ.", "Спож.", "Тариф", "Сума"].map(function(h){return el("th", {scope:"col"}, h);}))),
-      el("tbody", null, rows.length ? rows : el("tr", null, el("td", {colspan:6, "class":"muted"}, "Цього місяця не діє жодна послуга."))),
-      el("tfoot", null, el("tr", null, [el("td", {colspan:5}, "Разом"), el("td", {"class":"num"}, c.total !== null ? CALC.money(c.total) : "—")]))
-    ]);
-    box.appendChild(el("div", {"class":"card"}, table));
+    /* Enter moves to the next field (the phone keyboard shows "next") */
+    inp.addEventListener("keydown", function(e){
+      if(e.key !== "Enter")return;
+      e.preventDefault();
+      var next = st.order[st.order.indexOf(inp) + 1];
+      if(next)next.focus();else inp.blur();
+    });
+    st.order.push(inp);
+    return inp;
+  }
+  function setMsg(inp, node, level, text){
+    node.textContent = text || "";
+    node.className = "fmsg" + (text ? " lv-" + level : "");
+    if(text && level === "error")inp.setAttribute("aria-invalid", "true");else inp.removeAttribute("aria-invalid");
+    inp.classList.toggle("is-warn", !!text && level === "warning");
+  }
 
-    var sum = el("div", {"class":"card"}, el("div", {"class":"total"}, [
-      el("div", null, [el("div", {"class":"muted small"}, "Разом за " + monthName(ui.month)), status(c.status)]),
-      el("div", {"class":"sum num"}, c.total !== null ? CALC.money(c.total) + " грн" : "—")
-    ]));
-    var reasons = c.issues.filter(function(x){return x.level !== "warning";}), warns = c.issues.filter(function(x){return x.level === "warning";});
-    function issueList(title, list){
-      sum.appendChild(el("div", null, [el("div", {"class":"small muted"}, title), el("ul", {"class":"issues"}, list.map(function(x){
-        var s = c.services.filter(function(v){return v.id === x.service;})[0];
-        return el("li", {"class":"lv-" + x.level}, (s ? s.name + ": " : "") + x.msg);
-      }))]));
+  /* Sticky bar with the total, «Зберегти» and the result of the last save. */
+  function saveBar(st){
+    var b = {label:el("span"), st:el("span"), sum:el("div", {"class":"sb-sum num"}),
+      save:el("button", {"class":"btn primary", type:"button"}, "Зберегти"),
+      undo:el("button", {"class":"btn", type:"button"}, "Скасувати"),
+      note:el("span", {"class":"note"}), msg:el("p", {role:"status"})};
+    b.node = el("div", {"class":"card savebar"}, [
+      el("div", {"class":"sb-top"}, [el("div", {"class":"sb-info"}, [b.label, b.st]), b.sum]),
+      el("div", {"class":"sb-act"}, [b.save, b.undo, b.note]), b.msg]);
+    b.save.addEventListener("click", function(){doSave(st);});
+    b.undo.addEventListener("click", function(){
+      if(!window.confirm("Скасувати незбережені зміни за " + monthName(st.m) + "?"))return;
+      drafts.clear(st.kind, st.addr.id, st.m);flash[st.kind] = null;renderEntry();
+    });
+    b.update = function(ch){
+      var n = ch.keys.length, f = flash[st.kind];
+      if(f && (f.addr !== st.addr.id || f.m !== st.m))f = null; // a message belongs to the month it was saved for
+      b.save.disabled = saving || !n;
+      b.save.textContent = saving ? "Зберігаю…" : "Зберегти";
+      b.undo.hidden = saving || !n;
+      b.note.textContent = n ? "Незбережених полів: " + n + " (чернетка в цьому браузері)" : "Змін немає";
+      b.msg.textContent = f ? f.text : "";
+      b.msg.className = f ? (f.err ? "msg-err" : "msg-ok") : "";
+      b.msg.hidden = !f;
+    };
+    return b;
+  }
+
+  function doSave(st){
+    if(saving || !store)return;
+    var addr = st.addr, m = st.m, kind = st.kind, ch = ENTRY.changes(addr, m, st.vals);
+    if(!ch.keys.length)return;
+    if(Object.keys(ch.errors).length){
+      flash[kind] = {addr:addr.id, m:m, err:true, text:"Виправте поля, позначені червоним."};st.update();
+      var bad = st.order.filter(function(i){return i.getAttribute("aria-invalid") === "true";})[0];
+      if(bad)bad.focus();
+      return;
     }
-    if(reasons.length)issueList(c.status === CALC.STATUS.ERROR ? "Помилки та пропуски:" : "Чого бракує:", reasons);
-    if(warns.length)issueList("Попередження (сума рахується):", warns);
-    box.appendChild(sum);
+    if(kind === "month" && CALC.calcMonth(ENTRY.preview(addr, m, ch), m).status === CALC.STATUS.ERROR &&
+      !window.confirm("У місяці є помилки, тому суму не буде пораховано. Зберегти все одно?"))return;
+    var addrId = addr.id, message = ENTRY.message(kind, m, addr);
+    saving = true;flash[kind] = null;st.update();
+    store.save(function(d){ENTRY.apply(d, addrId, m, ch);}, message).then(function(){
+      saving = false;
+      drafts.clear(kind, addrId, m);
+      if(ui.extra && ui.extra.addr === addrId && ui.extra.m === m)ui.extra = null;
+      flash[kind] = {addr:addrId, m:m, text:"Збережено ✓ " + message};
+      afterData();
+    }, function(e){
+      saving = false;
+      var text = e && e.message || String(e);
+      if(e && e.kind === "auth"){lsDel(K.token);showLogin(text + " Незбережені зміни лишилися в чернетці.");return;}
+      flash[kind] = {addr:addrId, m:m, err:true, text:"Не збережено. " + text + (e && e.kind === "conflict" ? "" : " Зміни лишилися в чернетці, спробуйте ще раз.")};
+      if(e && e.kind === "conflict" && e.reloaded)afterData();else renderEntry();
+    });
+  }
+
+  function renderMonth(addr){
+    var box = $("monthBody");box.textContent = "";
+    if(!addr)return;
+    var newBtn = el("button", {"class":"btn", type:"button"}, "+ Новий місяць");
+    newBtn.addEventListener("click", function(){
+      var m = ENTRY.newMonth(addr, todayMonth());
+      ui.extra = {addr:addr.id, m:m};ui.month = m;flash.month = null;renderEntry();
+      var first = $("monthBody").querySelector("input.inum");
+      if(first)first.focus();
+    });
+    var months = monthList(addr);
+    if(!months.length){
+      box.appendChild(el("div", {"class":"row"}, newBtn));
+      box.appendChild(el("div", {"class":"card muted"}, "Для цієї адреси ще немає жодного місяця. Натисніть «Новий місяць», щоб внести перші показники."));
+      return;
+    }
+    if(months.indexOf(ui.month) < 0)ui.month = months[months.length - 1];
+    var m = ui.month;
+    box.appendChild(monthNav(addr, months, newBtn));
+
+    var svcs = (addr.services || []).filter(function(s){return s && typeof s === "object" && CALC.isActive(s, m);});
+    if(!svcs.length){box.appendChild(el("div", {"class":"card muted"}, "Цього місяця не діє жодна послуга."));return;}
+    var st = formState("month", addr, m), flds = ENTRY.fields(addr, m, "month"), svcN = {}, fldN = {};
+    svcs.forEach(function(s){
+      var n = svcN[s.id] = {amt:el("span", {"class":"amt num"}), msg:el("div", {"class":"fmsg"})};
+      var card = el("div", {"class":"card"}, el("div", {"class":"svc-h"}, [el("h2", null, s.name || s.id), n.amt]));
+      if(s.type === "fixed")card.appendChild(el("p", {"class":"note"}, "Фіксована плата — вносити нічого не треба."));
+      flds.filter(function(f){return f.s === s.id;}).forEach(function(f){
+        var label, sub = null;
+        if(f.f === "r"){
+          label = (f.reg.name || f.reg.id) + (s.unit ? ", " + s.unit : "");
+          var p = CALC.prevReading(addr, s.id, f.g, m);
+          if(p && p.err)sub = el("span", {"class":"lv-error"}, "Попередній: " + p.err);
+          else if(p)sub = "Попередній: " + fmt(p.value) + (p.m ? " (" + monthName(p.m) + ")" : p.newMeter ? " (початковий нового лічильника)" : " (початковий)");
+        }else{label = "Сума, грн";sub = "Вноситься вручну";}
+        var x = fldN[f.k] = {f:f, inp:numInput(st, f, (s.name || s.id) + ": " + label), det:el("div", {"class":"det num"}), msg:el("div", {"class":"fmsg", id:uid()})};
+        x.inp.setAttribute("aria-describedby", x.msg.id);
+        card.appendChild(el("div", {"class":"fr"}, [el("div", null, [el("div", {"class":"lab"}, label), el("div", {"class":"sub num"}, sub)]), x.inp, x.det, x.msg]));
+      });
+      card.appendChild(n.msg);
+      box.appendChild(card);
+    });
+    var reasons = el("div", {"class":"card"});
+    box.appendChild(reasons);
+    var bar = saveBar(st);
+    box.appendChild(bar.node);
+
+    function keyOf(sv, issue){
+      var k = sv.type === "meter" ? (issue.reg ? ENTRY.key("r", sv.id, issue.reg) : null) : sv.type === "manual" ? ENTRY.key("man", sv.id) : null;
+      return k && fldN[k] ? k : null;
+    }
+    st.update = function(){
+      var ch = ENTRY.changes(addr, m, st.vals), c = CALC.calcMonth(ENTRY.preview(addr, m, ch), m), inline = {};
+      c.services.forEach(function(sv){
+        var n = svcN[sv.id];
+        if(!n)return;
+        n.amt.textContent = "";
+        n.amt.appendChild(sv.amount !== null ? document.createTextNode(CALC.money(sv.amount) + " грн") : status(sv.status));
+        var own = [];
+        sv.issues.forEach(function(x){
+          var k = keyOf(sv, x);
+          if(k){if(x.level !== "missing" && (!inline[k] || x.level === "error"))inline[k] = x;}
+          else if(x.level !== "missing")own.push(x);
+        });
+        n.msg.textContent = own.map(function(x){return x.msg;}).join(" · ");
+        n.msg.className = "fmsg" + (own.length ? " lv-" + (own.some(function(x){return x.level === "error";}) ? "error" : "warning") : "");
+        sv.lines.forEach(function(l){if(l.kind === "meter" || l.kind === "old")inline["det" + ENTRY.key("r", sv.id, l.reg)] = (inline["det" + ENTRY.key("r", sv.id, l.reg)] || []).concat([l]);});
+      });
+      Object.keys(fldN).forEach(function(k){
+        var x = fldN[k], unit = x.f.svc.unit ? " " + x.f.svc.unit : "";
+        x.det.textContent = (inline["det" + k] || []).map(function(l){
+          return (l.kind === "old" ? "Старий лічильник " + fmt(l.prev) + " → " + fmt(l.cur) + ": " : "Спожито ") +
+            fmt(l.cons) + unit + " × " + fmt(l.price) + " = " + CALC.money(l.amount) + " грн";
+        }).join("; ");
+        if(ch.errors[k])setMsg(x.inp, x.msg, "error", ch.errors[k]);
+        else if(inline[k])setMsg(x.inp, x.msg, inline[k].level, inline[k].msg);
+        else setMsg(x.inp, x.msg, null, "");
+        x.inp.classList.toggle("is-dirty", ch.keys.indexOf(k) >= 0 && !ch.errors[k]);
+      });
+      var why = c.issues.filter(function(x){return x.level !== "warning";});
+      reasons.textContent = "";reasons.hidden = !why.length;
+      if(why.length)reasons.appendChild(el("div", null, [el("div", {"class":"small muted"}, c.status === CALC.STATUS.ERROR ? "Помилки та пропуски:" : "Чого бракує:"),
+        el("ul", {"class":"issues"}, why.map(function(x){
+          var sv = c.services.filter(function(v){return v.id === x.service;})[0];
+          return el("li", {"class":"lv-" + x.level}, (sv ? sv.name + ": " : "") + x.msg);
+        }))]));
+      bar.label.textContent = "Разом за " + monthName(m);
+      bar.st.textContent = "";bar.st.appendChild(status(c.status));
+      bar.sum.textContent = c.total !== null ? CALC.money(c.total) + " грн" : "—";
+      bar.update(ch);
+    };
+    st.update();
+  }
+
+  function renderRecon(addr){
+    var box = $("reconBody");box.textContent = "";
+    if(!addr)return;
+    var months = monthList(addr);
+    if(!months.length){box.appendChild(el("div", {"class":"card muted"}, "Для цієї адреси ще немає жодного місяця. Спершу внесіть показники на вкладці «Місяць»."));return;}
+    if(months.indexOf(ui.month) < 0)ui.month = months[months.length - 1];
+    var m = ui.month;
+    box.appendChild(monthNav(addr, months));
+    var flds = ENTRY.fields(addr, m, "recon");
+    if(!flds.length){box.appendChild(el("div", {"class":"card muted"}, "Цього місяця не діє жодна послуга."));return;}
+    if(drafts.months(addr.id, "month").indexOf(m) >= 0)
+      box.appendChild(el("div", {"class":"banner"}, "За цей місяць є незбережені показники на вкладці «Місяць». Розрахунок нижче — без них."));
+
+    var st = formState("recon", addr, m), rowN = {};
+    var rows = [el("div", {"class":"rc rc-head"}, [el("div", null, "Послуга"), el("div", {"class":"c"}, "Розрахунок"), el("div", {"class":"c"}, "Рахунок"), el("div", {"class":"c"}, "Різниця")])];
+    flds.forEach(function(f){
+      var name = f.svc ? (f.svc.name || f.svc.id) : f.s;
+      var x = rowN[f.s] = {f:f, calc:el("span"), diff:el("span"), msg:el("div", {"class":"fmsg", id:uid()})};
+      x.inp = numInput(st, f, name + ": рахунок від власника, грн");
+      x.inp.setAttribute("aria-describedby", x.msg.id);
+      rows.push(el("div", {"class":"rc"}, [
+        el("div", {"class":"nm"}, name + (f.svc && CALC.isActive(f.svc, m) ? "" : " (цього місяця не рахується)")),
+        el("div", {"class":"c"}, [el("span", {"class":"cap"}, "Розрахунок"), x.calc]),
+        el("label", {"class":"c"}, [el("span", {"class":"cap"}, "Рахунок"), x.inp]),
+        el("div", {"class":"c"}, [el("span", {"class":"cap"}, "Різниця"), x.diff]), x.msg]));
+    });
+    var tot = {calc:el("span"), bill:el("span"), diff:el("span")};
+    rows.push(el("div", {"class":"rc tot"}, [el("div", {"class":"nm"}, "Разом"),
+      el("div", {"class":"c"}, [el("span", {"class":"cap"}, "Розрахунок"), tot.calc]),
+      el("div", {"class":"c"}, [el("span", {"class":"cap"}, "Рахунок"), tot.bill]),
+      el("div", {"class":"c"}, [el("span", {"class":"cap"}, "Різниця"), tot.diff])]));
+    box.appendChild(el("div", {"class":"card"}, rows));
+    var info = el("p", {"class":"note"});
+    box.appendChild(info);
+    var bar = saveBar(st);
+    box.appendChild(bar.node);
+
+    function diffNode(node, d){
+      node.textContent = signed(d);
+      node.className = "num" + (d === null ? "" : d > 0 ? " d-pos" : d === 0 ? " d-zero" : "");
+    }
+    st.update = function(){
+      var ch = ENTRY.changes(addr, m, st.vals), pv = ENTRY.preview(addr, m, ch);
+      var r = CALC.reconcile(pv, m), c = CALC.calcMonth(pv, m), svSt = {};
+      c.services.forEach(function(s){svSt[s.id] = s.status;});
+      r.rows.forEach(function(row){
+        var x = rowN[row.id];
+        if(!x)return;
+        x.calc.textContent = "";
+        x.calc.appendChild(row.calc !== null ? el("span", {"class":"num"}, CALC.money(row.calc)) : status(svSt[row.id] || CALC.STATUS.MISSING));
+        diffNode(x.diff, row.diff);
+      });
+      Object.keys(rowN).forEach(function(id){
+        var x = rowN[id], k = x.f.k;
+        if(!r.rows.some(function(row){return row.id === id;}))diffNode(x.diff, null); // bill emptied for an inactive service
+        if(ch.errors[k])setMsg(x.inp, x.msg, "error", ch.errors[k]);else setMsg(x.inp, x.msg, null, "");
+        x.inp.classList.toggle("is-dirty", ch.keys.indexOf(k) >= 0 && !ch.errors[k]);
+      });
+      tot.calc.textContent = "";
+      tot.calc.appendChild(r.calcTotal !== null ? el("span", {"class":"num"}, CALC.money(r.calcTotal)) : status(r.status));
+      tot.bill.textContent = CALC.money(r.billTotal);tot.bill.className = "num";
+      diffNode(tot.diff, r.diff);
+      info.textContent = "Різниця = рахунок − розрахунок: «+» — власник просить більше, ніж пораховано, «−» — менше." +
+        (r.complete ? "" : " Не для всіх послуг є і рахунок, і розрахунок — загальна різниця лише за тими, де є обидва.");
+      bar.label.textContent = "Різниця за " + monthName(m);
+      bar.st.textContent = "";
+      bar.st.appendChild(el("span", {"class":"st " + (r.complete ? "st-ok" : "st-missing")}, r.complete ? "усе внесено" : "не все внесено"));
+      bar.sum.textContent = r.diff !== null ? signed(r.diff) + " грн" : "—";
+      bar.sum.className = "sb-sum num" + (r.diff > 0 ? " d-pos" : r.diff === 0 ? " d-zero" : "");
+      bar.update(ch);
+    };
+    st.update();
   }
 
   function renderHistory(addr){
@@ -975,7 +1474,7 @@ var DATA = (/*DATA*/function(CALC){
       var list = years[y], filled = list.filter(function(c){return c.total !== null;});
       list.forEach(function(c){
         var link = el("a", {href:"#month"}, monthName(c.m));
-        link.addEventListener("click", function(){ui.month = c.m;renderMonth(addr);});
+        link.addEventListener("click", function(){ui.month = c.m;renderEntry();});
         var warn = c.issues.some(function(x){return x.level === "warning";});
         body.push(el("tr", null, [el("td", null, link), el("td", {"class":"num"}, CALC.money(c.total)),
           el("td", null, [status(c.status), warn ? el("span", {"class":"lv-warning", title:"Є попередження"}, " ⚠") : null])]));
@@ -1008,6 +1507,12 @@ var DATA = (/*DATA*/function(CALC){
     box.appendChild(el("div", {"class":"row"}, [btn, out]));
     box.appendChild(msg);
   }
+
+  /* Unsaved changes survive a reload as drafts, but still ask before leaving. */
+  window.addEventListener("beforeunload", function(e){
+    if(!store || !drafts || (!saving && !drafts.list().length))return;
+    e.preventDefault();e.returnValue = "";
+  });
 
   /* ---- Start: with a saved session load right away, otherwise only the login form ---- */
   var saved = {owner:lsGet(K.owner), repo:lsGet(K.repo) || DEFAULT_REPO, token:lsGet(K.token)};
