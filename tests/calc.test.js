@@ -287,6 +287,17 @@ test("year summary counts the old meter remainder in consumption", function(){
   eq(y.total, (20 + 50 + 25 + 25) * 200);
 });
 
+/* ---- month list ---- */
+test("monthsOf: first to last month with data, gaps included, inactive months skipped", function(){
+  deq(CALC.monthsOf(fixtureA()), ["2024-01", "2024-02", "2024-03", "2024-04", "2024-05"]);
+  deq(CALC.monthsOf(meterAddr(1, {"2024-11":1, "2025-02":2})), ["2024-11", "2024-12", "2025-01", "2025-02"]);
+  var a = meterAddr(1, {"2024-01":1, "2024-04":2});a.services[0].to = "2024-02";
+  a.services.push({id:"y", type:"fixed", from:"2024-04", tariffs:[{from:"2024-04", price:1}]});
+  deq(CALC.monthsOf(a), ["2024-01", "2024-04"]);
+  deq(CALC.monthsOf({services:[], months:[]}), []);
+  eq(CALC.nextMonth("2024-12"), "2025-01");
+});
+
 /* ---- misc ---- */
 test("money formatting", function(){
   eq(CALC.money(123456), "1 234,56");

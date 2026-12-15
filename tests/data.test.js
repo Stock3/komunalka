@@ -1,0 +1,317 @@
+/* Tests for the DATA block of index.html: base64/UTF-8, GitHub Contents API load/save with a mocked fetch, validate().
+   Run: node tests/data.test.js
+   All fixtures are synthetic: round numbers, fake ids, no real addresses, readings, accounts or tokens. */
+"use strict";
+var vm = require("vm");
+var assert = require("assert");
+var blocks = require("../tools/blocks");
+
+var lib = blocks.load(), CALC = lib.CALC, DATA = lib.DATA;
+
+/* ---- tiny async runner ---- */
+var tests = [], passed = 0, failed = 0;
+function test(name, fn){tests.push({name:name, fn:fn});}
+var eq = assert.strictEqual, deq = assert.deepStrictEqual;
+function ok(v, msg){assert.ok(v, msg);}
+function clone(o){return JSON.parse(JSON.stringify(o));}
+function has(list, re){ok(list.some(function(p){return re.test(p);}), "expected a problem matching " + re + ", got:\n" + list.join("\n"));}
+
+/* ---- synthetic data ---- */
+function fixture(){
+  return {v:1, extra:{keep:"невідоме поле"}, addresses:[{
+    id:"a1", name:"Тестова адреса", archived:false,
+    services:[
+      {id:"rent", name:"Оренда", type:"fixed", unit:"міс", acc:"TEST-000", from:"2024-01", tariffs:[{from:"2024-01", price:1000}]},
+      {id:"el", name:"Світло", type:"meter", unit:"кВт·год", from:"2024-01",
+        tariffs:[{from:"2024-01", price:{day:4, night:2}}, {from:"2024-06", price:{day:5, night:2.5}}],
+        regs:[
+          {id:"day", name:"День", from:"2024-01", starts:[{from:"2024-01", start:100}, {from:"2024-04", start:0, oldEnd:"150,5"}]},
+          {id:"night", name:"Ніч", from:"2024-01", starts:[{from:"2024-01", start:50}]}
+        ]},
+      {id:"net", name:"Інтернет", type:"manual", from:"2024-01", to:"2024-06"}
+    ],
+    months:[
+      {m:"2024-01", r:{el:{day:110, night:55}}, man:{net:200}, bill:{rent:1000, gas:"50,5"}},
+      {m:"2024-02", r:{el:{day:"125,5", night:60}}, man:{net:200}}
+    ]
+  }]};
+}
+
+/* ---- fake GitHub Contents API ---- */
+function b64wrap(s){return s.replace(/(.{60})/g, "$1\n");} // GitHub wraps base64 like this
+function server(data){
+  var srv = {n:1, sha:"sha1", text:JSON.stringify(data), log:[], status:null, beforePut:null};
+  srv.json = function(){return JSON.parse(srv.text);};
+  /* change the file "from elsewhere" (another device) */
+  srv.edit = function(fn){var d = srv.json();fn(d);srv.text = JSON.stringify(d);srv.sha = "sha" + (++srv.n);};
+  function reply(status, body){
+    return Promise.resolve({ok:status >= 200 && status < 300, status:status,
+      headers:{get:function(){return null;}}, json:function(){return Promise.resolve(body);}});
+  }
+  srv.fetch = function(url, opts){
+    var req = {method:opts.method, url:url, auth:opts.headers.Authorization, body:opts.body ? JSON.parse(opts.body) : null};
+    srv.log.push(req);
+    if(srv.status)return reply(srv.status, {message:"test"});
+    if(opts.method === "GET")return reply(200, {type:"file", encoding:"base64", sha:srv.sha, content:b64wrap(Buffer.from(srv.text, "utf8").toString("base64"))});
+    if(srv.beforePut)srv.beforePut();
+    if(req.body.sha !== srv.sha)return reply(409, {message:"data.json does not match " + req.body.sha});
+    srv.text = Buffer.from(req.body.content, "base64").toString("utf8");
+    srv.sha = "sha" + (++srv.n);
+    return reply(200, {content:{sha:srv.sha}, commit:{message:req.body.message}});
+  };
+  return srv;
+}
+function mkStore(srv){return DATA.store({owner:"test-owner", repo:"test-repo", token:"TEST-TOKEN", fetch:srv.fetch});}
+function methods(srv){return srv.log.map(function(r){return r.method;}).join(" ");}
+function rejects(p){return p.then(function(){throw new Error("expected a rejection");}, function(e){return e;});}
+
+console.log("data.test.js");
+
+/* ---- base64 / UTF-8 ---- */
+var UA = "Комуналка: ґанок, їжак, Є, ʼ, «лапки» — 12,5 ₴ 🏠\nТестова адреса №1";
+test("base64: Ukrainian text round-trip, same bytes as Node's Buffer", function(){
+  var b = DATA.encode(UA);
+  eq(b, Buffer.from(UA, "utf8").toString("base64"));
+  eq(DATA.decode(b), UA);
+  eq(DATA.decode(b64wrap(b)), UA); // line breaks every 60 chars, as GitHub sends it
+  var json = JSON.stringify({name:"Світло", unit:"кВт·год"}, null, 2);
+  deq(JSON.parse(DATA.decode(DATA.encode(json))), {name:"Світло", unit:"кВт·год"});
+});
+test("base64: every padding length, empty string", function(){
+  ["", "ї", "їж", "їжа", "a", "ab", "abc", "abcd", "€", "🏠x"].forEach(function(s){
+    var b = DATA.encode(s);
+    eq(b, Buffer.from(s, "utf8").toString("base64"), "encode " + JSON.stringify(s));
+    eq(DATA.decode(b), s, "decode " + JSON.stringify(s));
+  });
+});
+test("base64: invalid input and non-UTF-8 bytes throw", function(){
+  assert.throws(function(){DATA.decode("@@@@");});
+  assert.throws(function(){DATA.decode("A");});
+  assert.throws(function(){DATA.decode(Buffer.from([0xD0, 0x28]).toString("base64"));}); // broken 2-byte sequence
+});
+
+/* ---- load ---- */
+test("load: decodes UTF-8 JSON, keeps sha, sends the token", function(){
+  var srv = server(fixture()), s = mkStore(srv);
+  return s.load().then(function(d){
+    eq(d.addresses[0].name, "Тестова адреса");
+    eq(d.addresses[0].services[1].unit, "кВт·год");
+    eq(s.sha(), "sha1");
+    eq(srv.log[0].url, "https://api.github.com/repos/test-owner/test-repo/contents/data.json");
+    eq(srv.log[0].auth, "Bearer TEST-TOKEN");
+  });
+});
+test("load: readable errors for 401, 403, 404, network, broken JSON", function(){
+  var cases = [[401, "auth", /токен/], [403, "forbidden", /доступу/], [404, "notfound", /test-owner\/test-repo/], [500, "http", /500/]];
+  return Promise.all(cases.map(function(c){
+    var srv = server(fixture());srv.status = c[0];
+    return rejects(mkStore(srv).load()).then(function(e){eq(e.kind, c[1]);eq(e.status, c[0]);ok(c[2].test(e.message), e.message);});
+  })).then(function(){
+    return rejects(DATA.store({owner:"o", repo:"r", token:"t", fetch:function(){return Promise.reject(new TypeError("Failed to fetch"));}}).load());
+  }).then(function(e){
+    eq(e.kind, "network");ok(/зʼєднання/.test(e.message));
+    var srv = server(fixture());srv.text = "{не json";
+    return rejects(mkStore(srv).load());
+  }).then(function(e){eq(e.kind, "format");});
+});
+
+/* ---- save ---- */
+test("save: PUT with sha, Ukrainian message, UTF-8 content; unknown fields survive", function(){
+  var srv = server(fixture()), s = mkStore(srv);
+  return s.load().then(function(){
+    return s.save(function(d){d.addresses[0].months.push({m:"2024-03", r:{el:{day:130, night:65}}});}, "Показники за березень 2024");
+  }).then(function(d){
+    var put = srv.log[1];
+    eq(put.method, "PUT");eq(put.body.sha, "sha1");eq(put.body.message, "Показники за березень 2024");
+    var saved = srv.json();
+    eq(saved.addresses[0].months.length, 3);
+    eq(saved.addresses[0].services[1].unit, "кВт·год");
+    deq(saved.extra, {keep:"невідоме поле"});
+    eq(s.sha(), "sha2");
+    deq(d, saved);
+  });
+});
+test("save: the mutator gets a copy; a mutator that throws changes nothing", function(){
+  var srv = server(fixture()), s = mkStore(srv), before;
+  return s.load().then(function(d){
+    before = clone(d);
+    return rejects(s.save(function(x){x.addresses = null;throw new Error("boom");}, "x"));
+  }).then(function(e){
+    eq(e.message, "boom");deq(s.data(), before);eq(methods(srv), "GET");
+    return rejects(s.save(function(x){x.addresses = "bad";}, "x"));
+  }).then(function(e){eq(e.kind, "format");eq(methods(srv), "GET");});
+});
+test("conflict: re-reads, re-applies the same change to fresh data, keeps the other change", function(){
+  var srv = server(fixture()), s = mkStore(srv), calls = 0;
+  return s.load().then(function(){
+    srv.edit(function(d){d.addresses[0].months[1].man.net = 250;}); // changed on another device after our load
+    return s.save(function(d){calls++;d.addresses[0].months.push({m:"2024-03", man:{net:300}});}, "Березень");
+  }).then(function(d){
+    eq(methods(srv), "GET PUT GET PUT");
+    eq(srv.log[1].body.sha, "sha1");eq(srv.log[3].body.sha, "sha2"); // retried with the fresh sha
+    eq(calls, 2);
+    var saved = srv.json();
+    eq(saved.addresses[0].months[1].man.net, 250); // the other change is kept
+    eq(saved.addresses[0].months[2].m, "2024-03"); // ours is applied
+    deq(d, saved);eq(s.sha(), "sha3");
+  });
+});
+test("conflict: 422 about sha is treated as a conflict too", function(){
+  var srv = server(fixture()), s = mkStore(srv), first = true, realFetch = srv.fetch;
+  srv.fetch = function(url, opts){
+    if(opts.method === "PUT" && first){first = false;srv.log.push({method:"PUT"});
+      return Promise.resolve({ok:false, status:422, headers:{get:function(){return null;}}, json:function(){return Promise.resolve({message:"Invalid request.\n\n\"sha\" wasn't supplied."});}});}
+    return realFetch(url, opts);
+  };
+  s = mkStore(srv);
+  return s.load().then(function(){return s.save(function(d){d.v = 1;}, "x");}).then(function(){eq(methods(srv), "GET PUT GET PUT");});
+});
+test("conflict twice: no blind overwrite, error, data reloaded", function(){
+  var srv = server(fixture()), s = mkStore(srv), calls = 0;
+  srv.beforePut = function(){srv.edit(function(d){d.addresses[0].name = "Змінено " + srv.n;});}; // someone wins every race
+  return s.load().then(function(){
+    return rejects(s.save(function(d){calls++;d.addresses[0].months = [];}, "x"));
+  }).then(function(e){
+    eq(e.kind, "conflict");eq(e.reloaded, true);ok(/перезавантажено/.test(e.message));
+    eq(methods(srv), "GET PUT GET PUT GET"); // exactly one retry, then reload
+    eq(calls, 2);
+    eq(srv.json().addresses[0].months.length, 2); // our change never landed
+    deq(s.data(), srv.json());eq(s.sha(), srv.sha); // local state = what is on GitHub now
+  });
+});
+test("non-conflict error on save: no retry, local data unchanged", function(){
+  var srv = server(fixture()), s = mkStore(srv), before;
+  return s.load().then(function(d){
+    before = clone(d);srv.status = 401;
+    return rejects(s.save(function(x){x.addresses[0].name = "Нове";}, "x"));
+  }).then(function(e){eq(e.kind, "auth");eq(methods(srv), "GET PUT");deq(s.data(), before);eq(s.sha(), "sha1");});
+});
+test("saves run one after another (no self-conflict)", function(){
+  var srv = server(fixture()), s = mkStore(srv);
+  return s.load().then(function(){
+    return Promise.all([
+      s.save(function(d){d.addresses[0].months.push({m:"2024-03"});}, "1"),
+      s.save(function(d){d.addresses[0].months.push({m:"2024-04"});}, "2")
+    ]);
+  }).then(function(){
+    eq(methods(srv), "GET PUT PUT");
+    deq(srv.json().addresses[0].months.map(function(m){return m.m;}), ["2024-01", "2024-02", "2024-03", "2024-04"]);
+  });
+});
+
+/* ---- validate ---- */
+test("validate: good data has no problems", function(){
+  deq(DATA.validate(fixture()), []);
+  deq(DATA.validate({v:1, addresses:[]}), []);
+});
+test("validate: top level", function(){
+  deq(DATA.validate(null), ["Дані мають бути обʼєктом JSON."]);
+  deq(DATA.validate([]), ["Дані мають бути обʼєктом JSON."]);
+  has(DATA.validate({v:2, addresses:[]}), /версія схеми «2»/);
+  has(DATA.validate({v:1}), /немає списку адрес/);
+});
+test("validate: ids", function(){
+  var d = fixture();delete d.addresses[0].id;
+  has(DATA.validate(d), /Тестова адреса.*немає id адреси/);
+  d = fixture();d.addresses.push(clone(d.addresses[0]));
+  has(DATA.validate(d), /id «a1» повторюється/);
+  d = fixture();d.addresses[0].services[1].regs[1].id = "day";
+  has(DATA.validate(d), /«Світло» › лічильник «Ніч»: id «day» повторюється/);
+  d = fixture();d.addresses[0].services[0].id = "";
+  has(DATA.validate(d), /немає id послуги/);
+});
+test("validate: months in YYYY-MM", function(){
+  var d = fixture();d.addresses[0].months[0].m = "2024-13";
+  has(DATA.validate(d), /m «2024-13» не у форматі РРРР-ММ/);
+  d = fixture();d.addresses[0].services[0].from = "2024-1";
+  has(DATA.validate(d), /Оренда.*from «2024-1» не у форматі/);
+  d = fixture();d.addresses[0].services[2].to = "2023-12";
+  has(DATA.validate(d), /Інтернет.*to \(2023-12\) має бути пізніше за from/);
+  d = fixture();d.addresses[0].months[1].m = "2024-01";
+  has(DATA.validate(d), /місяць 2024-01: місяць повторюється/);
+});
+test("validate: unknown service type, missing tariffs", function(){
+  var d = fixture();d.addresses[0].services[0].type = "gas";
+  has(DATA.validate(d), /невідомий тип послуги «gas»/);
+  d = fixture();d.addresses[0].services[0].tariffs = [];
+  has(DATA.validate(d), /«Оренда»: немає жодного тарифу/);
+  d = fixture();delete d.addresses[0].services[0].tariffs;
+  has(DATA.validate(d), /«Оренда»: tariffs відсутній/);
+  d = fixture();d.addresses[0].services[0].tariffs[0].from = "2024-03";
+  has(DATA.validate(d), /перший тариф діє з 2024-03, а послуга — з 2024-01/);
+});
+test("validate: tariffs must be sorted, prices must be numbers", function(){
+  var d = fixture();d.addresses[0].services[1].tariffs.reverse();
+  has(DATA.validate(d), /тарифи не впорядковані за датою \(2024-06 стоїть перед 2024-01\)/);
+  d = fixture();d.addresses[0].services[1].tariffs[1].from = "2024-01";
+  has(DATA.validate(d), /два записи з однаковим from 2024-01/);
+  d = fixture();d.addresses[0].services[0].tariffs[0].price = "дорого";
+  has(DATA.validate(d), /ціна «дорого» — не число/);
+  d = fixture();d.addresses[0].services[0].tariffs[0].price = {x:1};
+  has(DATA.validate(d), /лише в послузі meter/);
+});
+test("validate: per-register prices cover every active register, no unknown ones", function(){
+  var d = fixture();delete d.addresses[0].services[1].tariffs[1].price.night;
+  has(DATA.validate(d), /тариф з 2024-06: немає ціни для лічильника «Ніч»/);
+  d = fixture();d.addresses[0].services[1].tariffs[0].price.peak = 9;
+  has(DATA.validate(d), /ціна для невідомого лічильника «peak»/);
+  // a register that ended before the tariff does not need a price in it
+  d = fixture();d.addresses[0].services[1].regs[1].to = "2024-06";delete d.addresses[0].services[1].tariffs[1].price.night;
+  deq(DATA.validate(d), []);
+});
+test("validate: registers and starts", function(){
+  var d = fixture();d.addresses[0].services[1].regs = [];
+  has(DATA.validate(d), /«Світло»: немає жодного лічильника/);
+  d = fixture();d.addresses[0].services[1].regs[1].starts = [];
+  has(DATA.validate(d), /«Ніч»: немає початкового показника/);
+  d = fixture();d.addresses[0].services[1].regs[0].starts.reverse();
+  has(DATA.validate(d), /записи starts не впорядковані/);
+  d = fixture();d.addresses[0].services[1].regs[1].starts[0].from = "2024-02";
+  has(DATA.validate(d), /перший запис starts \(2024-02\) пізніше за початок лічильника \(2024-01\)/);
+  d = fixture();d.addresses[0].services[1].regs[0].starts[1].oldEnd = "x";
+  has(DATA.validate(d), /oldEnd «x» — не число/);
+});
+test("validate: readings and amounts point to known services and registers", function(){
+  var d = fixture();d.addresses[0].months[0].r.el.peak = 5;
+  has(DATA.validate(d), /місяць 2024-01: показник для невідомого лічильника «peak» послуги «Світло»/);
+  d = fixture();d.addresses[0].months[0].r.water = {cold:5};
+  has(DATA.validate(d), /показники для невідомої послуги «water»/);
+  d = fixture();d.addresses[0].months[0].r.rent = {x:1};
+  has(DATA.validate(d), /показники для послуги «Оренда», яка не має лічильників/);
+  d = fixture();d.addresses[0].months[0].r.el.day = "12a";
+  has(DATA.validate(d), /«Світло» › «День»: показник «12a» — не число/);
+  d = fixture();d.addresses[0].services[1].regs[1].to = "2024-02";
+  has(DATA.validate(d), /місяць 2024-02: показник лічильника «Ніч» поза періодом його дії/);
+  d = fixture();d.addresses[0].months[1].man.rent = 5;
+  has(DATA.validate(d), /сума вручну для послуги «Оренда», яка не має типу manual/);
+  d = fixture();d.addresses[0].months[0].bill.rent = "n/a";
+  has(DATA.validate(d), /рахунок «rent» «n\/a» — не число/);
+  d = fixture();d.addresses[0].months.push({m:"2024-07", man:{net:1}});
+  d.addresses[0].months[2].r = {el:{day:200, night:100}};
+  d.addresses[0].services[1].to = "2024-07";
+  has(DATA.validate(d), /показники для послуги «Світло» поза періодом її дії/);
+});
+test("validate: problems are plain strings with a readable location", function(){
+  var d = fixture();d.addresses[0].months[0].m = "bad";d.addresses[0].services[0].type = "x";
+  var p = DATA.validate(d);
+  eq(p.length, 2);
+  p.forEach(function(s){eq(typeof s, "string");ok(/^Адреса «Тестова адреса» › /.test(s), s);});
+});
+
+/* ---- block hygiene ---- */
+test("DATA block needs no DOM, window or global fetch", function(){
+  var sandbox = {TextEncoder:TextEncoder, TextDecoder:TextDecoder};
+  var api = vm.runInNewContext("(" + lib.src.DATA + ")", sandbox)(CALC);
+  eq(api.decode(api.encode(UA)), UA);
+  deq(Object.keys(sandbox).sort(), ["TextDecoder", "TextEncoder"]);
+});
+
+/* ---- run ---- */
+tests.reduce(function(p, t){
+  return p.then(function(){return t.fn();}).then(function(){passed++;console.log("  ok   " + t.name);}, function(e){
+    failed++;console.log("  FAIL " + t.name + "\n       " + String(e && e.message || e).split("\n").join("\n       "));
+  });
+}, Promise.resolve()).then(function(){
+  console.log("\n" + passed + " passed, " + failed + " failed");
+  process.exit(failed ? 1 : 0);
+});

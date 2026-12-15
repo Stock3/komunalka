@@ -13,21 +13,21 @@
 :root{
   --bg:#F1F3F7; --surface:#FFFFFF; --sunk:#F6F7FA; --ink:#17202F; --muted:#5E6A7D; --line:#D9DEE6;
   --acc:#1F6FD1; --acc-ink:#FFFFFF; --acc-soft:#DDE9FA;
-  --ok:#1B7F4E; --warn:#A86A00; --err:#C2382F;
+  --ok:#1B7F4E; --warn:#A86A00; --err:#C2382F; --warn-soft:#FFF3DA; --err-soft:#FCE7E5;
   --f-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --r:12px; --nav-h:64px;
+  --r:12px; --nav-h:64px; --w:720px;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0F141C; --surface:#18202C; --sunk:#131A24; --ink:#E6EAF1; --muted:#97A3B6; --line:#2A3443;
   --acc:#6AA6F2; --acc-ink:#0F141C; --acc-soft:#1B2B44;
-  --ok:#43C084; --warn:#E0A63A; --err:#F06A60;
+  --ok:#43C084; --warn:#E0A63A; --err:#F06A60; --warn-soft:#33290F; --err-soft:#3A1D1B;
   color-scheme:dark;
 }}
 :root[data-theme="dark"]{
   --bg:#0F141C; --surface:#18202C; --sunk:#131A24; --ink:#E6EAF1; --muted:#97A3B6; --line:#2A3443;
   --acc:#6AA6F2; --acc-ink:#0F141C; --acc-soft:#1B2B44;
-  --ok:#43C084; --warn:#E0A63A; --err:#F06A60;
+  --ok:#43C084; --warn:#E0A63A; --err:#F06A60; --warn-soft:#33290F; --err-soft:#3A1D1B;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -38,18 +38,81 @@ button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums}
 
-/* Layout: phone first — header, one screen, bottom tab bar. */
-.top{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
+/* Layout: phone first — header, one screen, bottom tab bar.
+   .wrap is the one centered column (content width --w) shared by header, nav (wide screens) and main. */
+.wrap{max-width:calc(var(--w) + 32px);margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top,0px)) 0 10px}
+.top-in{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top-act{display:flex;gap:8px}
 .brand{font-weight:700;font-size:20px;letter-spacing:.01em}
-.theme-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;min-height:44px;font-size:14px}
-main{max-width:720px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(var(--nav-h) + 24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:14px}
+.pill{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;min-height:44px;font-size:14px;white-space:nowrap}
+main{padding-top:16px;padding-bottom:calc(var(--nav-h) + 24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px}
+main > div,.stack{display:flex;flex-direction:column;gap:14px}
+section{display:flex;flex-direction:column;gap:14px}
 h1{font-size:22px;margin:4px 0 0}
 h2{font-size:17px;margin:0 0 6px}
+p{margin:0}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.card > * + *{margin-top:10px}
 .muted{color:var(--muted)}
+.small{font-size:13px}
 .stub{border-style:dashed;color:var(--muted)}
-.stub p{margin:0}
+a{color:var(--acc)}
+
+/* Forms and buttons */
+.form{display:flex;flex-direction:column;gap:14px}
+.card.form > * + *{margin-top:0}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+.fld input{font-weight:400}
+input,select{font:inherit;color:inherit;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px;width:100%}
+input[type="checkbox"]{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--acc)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 16px;min-height:44px;font-weight:600}
+.btn.primary{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.btn:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row > .grow{flex:1 1 180px;min-width:0}
+.chk{display:inline-flex;gap:8px;align-items:center;font-size:14px;min-height:44px;cursor:pointer}
+.msg-err{color:var(--err);font-weight:600}
+
+/* Banner, statuses, issues */
+.banner{border-radius:var(--r);padding:12px 16px;border:1px solid var(--warn);background:var(--warn-soft)}
+.banner summary{cursor:pointer;font-weight:700}
+.banner ul,.issues{margin:8px 0 0;padding-left:20px}
+.banner li,.issues li{margin:4px 0}
+.st{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;white-space:nowrap}
+.st-ok{color:var(--ok)}
+.st-missing{color:var(--warn);background:var(--warn-soft)}
+.st-error{color:var(--err);background:var(--err-soft)}
+.lv-error{color:var(--err)}
+.lv-missing,.lv-warning{color:var(--warn)}
+.total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.total .sum{font-size:26px;font-weight:700}
+
+/* Tables */
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{padding:6px 6px;text-align:right;white-space:nowrap;vertical-align:baseline}
+.tbl th:first-child,.tbl td:first-child{text-align:left;white-space:normal;padding-left:0}
+.tbl th:last-child,.tbl td:last-child{padding-right:0}
+.tbl thead th{font-size:12px;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line)}
+.tbl .svc td{font-weight:700;border-top:1px solid var(--line);padding-top:12px}
+.tbl tbody .svc:first-child td{border-top:0}
+.tbl .ln td:first-child{color:var(--muted);padding-left:12px}
+.tbl tfoot td{border-top:2px solid var(--line);font-weight:700;padding-top:10px}
+.tbl .yr td{font-weight:700;border-top:1px solid var(--line);background:var(--sunk)}
+.tbl .yr td:first-child{padding-left:8px}
+.tbl .yr td:last-child{padding-right:8px}
+.tbl a{text-decoration:none}
+.tbl a:hover{text-decoration:underline}
+/* Month table on phones: the label takes its own line, the 5 numbers share the next one. */
+@media (max-width:559px){
+  .lines,.lines thead,.lines tbody,.lines tfoot{display:block}
+  .lines tr{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .lines thead th:first-child{display:none}
+  .lines .ln td:first-child{grid-column:1/-1;padding-bottom:0;padding-left:0}
+  .lines .svc,.lines tfoot tr{grid-template-columns:1fr auto}
+  .lines td{padding-left:2px;padding-right:2px}
+  .lines .ln td:not(:first-child){font-size:13px}
+}
 
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:1px solid var(--line);
   padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -58,7 +121,7 @@ h2{font-size:17px;margin:0 0 6px}
 .nav a[aria-current="page"]{color:var(--acc)}
 
 @media (min-width:760px){
-  .nav{position:sticky;top:65px;bottom:auto;max-width:720px;margin:12px auto 0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+  .nav{position:sticky;top:65px;bottom:auto;width:calc(100% - 32px);max-width:var(--w);margin:12px auto 0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
   .nav a{min-height:48px;flex-direction:row;gap:8px;font-size:14px}
   main{padding-bottom:48px}
 }
@@ -66,36 +129,70 @@ h2{font-size:17px;margin:0 0 6px}
 </head>
 <body>
 <header class="top">
-  <div class="brand">Комуналка</div>
-  <button class="theme-btn" id="themeBtn" type="button" aria-label="Перемкнути тему"></button>
+  <div class="wrap top-in">
+    <div class="brand">Комуналка</div>
+    <div class="top-act">
+      <button class="pill" id="themeBtn" type="button" aria-label="Перемкнути тему"></button>
+      <button class="pill" id="logoutBtn" type="button" hidden>Вийти</button>
+    </div>
+  </div>
 </header>
 
-<nav class="nav" aria-label="Розділи">
+<nav class="nav" id="nav" aria-label="Розділи" hidden>
   <a href="#month" data-tab="month"><span class="ic" aria-hidden="true">🧾</span>Місяць</a>
   <a href="#recon" data-tab="recon"><span class="ic" aria-hidden="true">⚖️</span>Звірка</a>
   <a href="#history" data-tab="history"><span class="ic" aria-hidden="true">📈</span>Історія</a>
   <a href="#settings" data-tab="settings"><span class="ic" aria-hidden="true">⚙️</span>Налаштування</a>
 </nav>
 
-<main>
-  <section id="scr-month" data-screen="month">
-    <h1>Місяць</h1>
-    <div class="card stub"><p>Тут будуть показники лічильників за місяць, суми за кожною послугою й підсумок.</p></div>
+<main class="wrap">
+  <section id="login" hidden>
+    <h1>Вхід</h1>
+    <form class="card form" id="loginForm" method="post" action="#" autocomplete="on">
+      <p class="muted">Дані зберігаються у вашому приватному репозиторії на GitHub. Для входу потрібен fine-grained токен з доступом лише до цього репозиторію (Contents: Read and write).</p>
+      <label class="fld">Власник (логін GitHub)
+        <input id="fOwner" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      </label>
+      <label class="fld">Токен
+        <input id="fToken" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <label class="fld">Репозиторій з даними
+        <input id="fRepo" name="repo" value="komunalka-data" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      </label>
+      <p class="msg-err" id="loginErr" role="alert" hidden></p>
+      <button class="btn primary" id="loginBtn" type="submit">Увійти</button>
+      <p class="muted small">Токен зберігається лише в цьому браузері. Збережіть його в менеджері паролів: Safari може стерти дані сайту, якщо не відкривати його 7 днів, і тоді вхід підставиться автоматично. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Створити токен</a></p>
+    </form>
   </section>
-  <section id="scr-recon" data-screen="recon" hidden>
-    <h1>Звірка</h1>
-    <div class="card stub"><p>Тут буде порівняння рахунку від власника з розрахованою сумою: різниця за кожною послугою й загалом.</p></div>
+
+  <section id="loading" hidden>
+    <div class="card muted" role="status">Завантаження даних…</div>
   </section>
-  <section id="scr-history" data-screen="history" hidden>
-    <h1>Історія</h1>
-    <div class="card stub"><p>Тут будуть підсумки за місяцями й роками та споживання за кожним лічильником.</p></div>
-  </section>
-  <section id="scr-settings" data-screen="settings" hidden>
-    <h1>Налаштування</h1>
-    <div class="card stub"><h2>Адреси</h2><p>Список адрес, архівні адреси.</p></div>
+
+  <div id="app" hidden>
+    <div class="banner" id="banner" role="status" hidden></div>
+    <div class="row" id="addrBar"></div>
+
+    <section id="scr-month" data-screen="month">
+      <h1>Місяць</h1>
+      <div class="stack" id="monthBody"></div>
+    </section>
+    <section id="scr-recon" data-screen="recon" hidden>
+      <h1>Звірка</h1>
+      <div class="card stub"><p>Тут буде порівняння рахунку від власника з розрахованою сумою: різниця за кожною послугою й загалом.</p></div>
+    </section>
+    <section id="scr-history" data-screen="history" hidden>
+      <h1>Історія</h1>
+      <div class="stack" id="historyBody"></div>
+    </section>
+    <section id="scr-settings" data-screen="settings" hidden>
+      <h1>Налаштування</h1>
+      <div class="card" id="connCard"></div>
+      <div class="card stub"><h2>Адреси</h2><p>Список адрес, архівні адреси.</p></div>
     <div class="card stub"><h2>Послуги</h2><p>Фіксовані, за лічильником, вручну; період дії; особові рахунки; регістри лічильників.</p></div>
-    <div class="card stub"><h2>Тарифи</h2><p>Історія тарифів: нова ціна діє з вказаного місяця й не змінює попередні.</p></div>
-  </section>
+      <div class="card stub"><h2>Тарифи</h2><p>Історія тарифів: нова ціна діє з вказаного місяця й не змінює попередні.</p></div>
+    </section>
+  </div>
 </main>
 
 <script id="code">
@@ -366,6 +463,22 @@ var CALC = (/*CALC*/function(){
     return {year:String(year), months:months, total:total, complete:months.length > 0 && ok === months.length, filled:ok, consumption:cons};
   }
 
+  function nextMonth(m){
+    var y = parseInt(m.slice(0, 4), 10), n = parseInt(m.slice(5), 10) + 1;
+    if(n > 12){n = 1;y++;}
+    return y + "-" + (n < 10 ? "0" : "") + n;
+  }
+  /* Months to show for an address: from its first month with data to its last, skipping months where no service is active. */
+  function monthsOf(addr){
+    var ix = index(addr), out = [];
+    if(!ix.keys.length)return out;
+    var svcs = addr.services || [], last = ix.keys[ix.keys.length - 1];
+    for(var m = ix.keys[0];m <= last;m = nextMonth(m)){
+      if(svcs.some(function(s){return isActive(s, m);}))out.push(m);
+    }
+    return out;
+  }
+
   /* 123456 kopecks -> "1 234,56"; null -> "—" */
   function money(k){
     if(k === null || k === undefined)return "—";
@@ -375,8 +488,262 @@ var CALC = (/*CALC*/function(){
   }
 
   return {STATUS:STATUS, D:D, kop:kop, isMonth:isMonth, isActive:isActive, tariffFor:tariffFor,
-    calcMonth:calcMonth, reconcile:reconcile, yearSummary:yearSummary, money:money};
+    calcMonth:calcMonth, reconcile:reconcile, yearSummary:yearSummary, monthsOf:monthsOf, nextMonth:nextMonth, money:money};
 }/*END CALC*/)();
+
+/* Data layer: base64/UTF-8, GitHub Contents API (load / save with conflict retry), schema v1 validation.
+   No DOM and no globals except TextEncoder/TextDecoder; fetch is injected. Extracted and tested by tests/data.test.js. */
+var DATA = (/*DATA*/function(CALC){
+  "use strict";
+  var API = "https://api.github.com";
+  var FILE = "data.json";
+
+  /* ---- base64 <-> UTF-8 text. atob/btoa only handle Latin-1, so bytes are encoded by hand. ---- */
+  var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", B64I = {};
+  for(var bi = 0;bi < 64;bi++)B64I[B64.charAt(bi)] = bi;
+  function bytesToB64(b){
+    var out = "", i = 0, n;
+    for(;i + 2 < b.length;i += 3){
+      n = b[i] << 16 | b[i + 1] << 8 | b[i + 2];
+      out += B64.charAt(n >> 18 & 63) + B64.charAt(n >> 12 & 63) + B64.charAt(n >> 6 & 63) + B64.charAt(n & 63);
+    }
+    if(b.length - i === 1){n = b[i] << 16;out += B64.charAt(n >> 18 & 63) + B64.charAt(n >> 12 & 63) + "==";}
+    else if(b.length - i === 2){n = b[i] << 16 | b[i + 1] << 8;out += B64.charAt(n >> 18 & 63) + B64.charAt(n >> 12 & 63) + B64.charAt(n >> 6 & 63) + "=";}
+    return out;
+  }
+  function b64ToBytes(s){
+    s = String(s).replace(/\s+/g, "").replace(/=+$/, ""); // GitHub wraps base64 in lines of 60
+    if(/[^A-Za-z0-9+\/]/.test(s) || s.length % 4 === 1)throw new Error("некоректний base64");
+    var out = new Uint8Array(Math.floor(s.length * 3 / 4)), j = 0, buf = 0, bits = 0;
+    for(var i = 0;i < s.length;i++){
+      buf = (buf << 6 | B64I[s.charAt(i)]) & 0xFFFFFF;bits += 6;
+      if(bits >= 8){bits -= 8;out[j++] = buf >> bits & 255;}
+    }
+    return out;
+  }
+  function encode(text){return bytesToB64(new TextEncoder().encode(text));}
+  /* throws on bytes that are not valid UTF-8 */
+  function decode(b64){return new TextDecoder("utf-8", {fatal:true}).decode(b64ToBytes(b64));}
+
+  /* ---- errors: e.kind is auth | forbidden | notfound | conflict | network | format | http ---- */
+  function fail(kind, msg, status){var e = new Error(msg);e.kind = kind;e.status = status || 0;return e;}
+  function httpError(status, body, headers, where){
+    var gh = body && body.message ? String(body.message) : "";
+    if(status === 401)return fail("auth", "Невірний або прострочений токен (401). Перевірте токен і увійдіть знову.", status);
+    if(status === 403 || status === 429){
+      if(status === 429 || (headers && headers.get && headers.get("x-ratelimit-remaining") === "0") || /rate limit/i.test(gh))
+        return fail("forbidden", "Забагато запитів до GitHub (" + status + "). Зачекайте кілька хвилин і спробуйте ще раз.", status);
+      return fail("forbidden", "Токен не має доступу до «" + where + "» (403). Потрібен дозвіл Contents: Read and write саме для цього репозиторію.", status);
+    }
+    if(status === 404)return fail("notfound", "Не знайдено репозиторій «" + where + "» або файл " + FILE + " у ньому (404). Перевірте власника й назву репозиторію та чи має токен доступ до нього.", status);
+    /* 409: sha mismatch; 422 also comes back when the sha is wrong or missing */
+    if(status === 409 || (status === 422 && /sha/i.test(gh)))return fail("conflict", "Файл змінився на GitHub після завантаження.", status);
+    return fail("http", "GitHub відповів помилкою " + status + (gh ? ": " + gh : "") + ".", status);
+  }
+
+  /* One data.json in one repo. cfg: {owner, repo, token, fetch, branch?} */
+  function store(cfg){
+    var where = cfg.owner + "/" + cfg.repo;
+    var url = API + "/repos/" + encodeURIComponent(cfg.owner) + "/" + encodeURIComponent(cfg.repo) + "/contents/" + FILE;
+    var st = {data:null, sha:null}, queue = Promise.resolve();
+
+    function request(method, body){
+      var opts = {method:method, cache:"no-store", headers:{"Accept":"application/vnd.github+json", "Authorization":"Bearer " + cfg.token}};
+      if(body){opts.headers["Content-Type"] = "application/json";opts.body = JSON.stringify(body);}
+      var u = url + (method === "GET" && cfg.branch ? "?ref=" + encodeURIComponent(cfg.branch) : "");
+      return Promise.resolve().then(function(){return cfg.fetch(u, opts);}).then(function(res){
+        if(res.ok)return res.json();
+        return res.json().then(null, function(){return null;}).then(function(b){throw httpError(res.status, b, res.headers, where);});
+      }, function(){
+        throw fail("network", "Немає зʼєднання з GitHub. Перевірте інтернет і спробуйте ще раз.");
+      });
+    }
+
+    /* GET data.json, decode base64 as UTF-8, parse, remember sha */
+    function load(){
+      return request("GET").then(function(j){
+        if(!j || j.type !== "file")throw fail("format", FILE + " у репозиторії «" + where + "» не є файлом.");
+        if(j.encoding !== "base64" || typeof j.content !== "string")throw fail("format", FILE + " завеликий для читання через GitHub API (понад 1 МБ).");
+        var text, data;
+        try{text = decode(j.content);}catch(e){throw fail("format", FILE + " пошкоджений: це не текст у UTF-8.");}
+        try{data = JSON.parse(text);}catch(e){throw fail("format", FILE + " пошкоджений: некоректний JSON (" + e.message + ").");}
+        st.data = data;st.sha = j.sha;
+        return data;
+      });
+    }
+
+    /* Apply mutator(draft) to a copy of the current data (mutate it or return a new object) and commit it with sha.
+       On a conflict the file is re-read and the same mutator is applied to the fresh data, once.
+       If that fails too, the fresh data is loaded and a "conflict" error is thrown: someone else's changes are never overwritten.
+       Saves run one after another. Unknown fields survive: the whole document is copied, not rebuilt. */
+    function save(mutator, message){
+      function attempt(retried){
+        if(!st.sha)throw fail("state", "Дані ще не завантажено.");
+        var draft = JSON.parse(JSON.stringify(st.data));
+        var out = mutator(draft);
+        if(out !== undefined)draft = out;
+        if(!draft || typeof draft !== "object" || !Array.isArray(draft.addresses))throw fail("format", "Зміна зіпсувала б структуру даних, збереження скасовано.");
+        var body = {message:message, content:encode(JSON.stringify(draft, null, 2) + "\n"), sha:st.sha};
+        if(cfg.branch)body.branch = cfg.branch;
+        return request("PUT", body).then(function(j){
+          st.data = draft;st.sha = j && j.content && j.content.sha;
+          return draft;
+        }, function(e){
+          if(e.kind !== "conflict")throw e;
+          if(!retried)return load().then(function(){return attempt(true);});
+          var final = fail("conflict", "Дані щойно змінилися в іншому місці, і зберегти не вдалося. Дані перезавантажено — перевірте їх і повторіть зміну.", e.status);
+          final.reloaded = true;
+          return load().then(function(){throw final;}, function(){final.reloaded = false;throw final;});
+        });
+      }
+      var run = function(){return attempt(false);};
+      var p = queue.then(run, run);
+      queue = p.then(null, function(){});
+      return p;
+    }
+
+    return {load:load, save:save, data:function(){return st.data;}, sha:function(){return st.sha;}, where:where};
+  }
+
+  /* ---- schema v1 validation: a list of readable problems (empty = all good) ---- */
+  var TYPES = {fixed:1, meter:1, manual:1};
+  function isObj(o){return !!o && typeof o === "object" && !Array.isArray(o);}
+  function present(v){return v !== undefined && v !== null && v !== "";}
+  function q(s){return "«" + s + "»";}
+  function validate(data){
+    var out = [];
+    function add(where, msg){out.push((where ? where + ": " : "") + msg);}
+    function month(v, where, field, required){
+      if(v === undefined && !required)return true;
+      if(!CALC.isMonth(v)){add(where, (v === undefined ? "немає " + field : field + " " + q(v) + " не у форматі РРРР-ММ"));return false;}
+      return true;
+    }
+    function period(o, where){
+      var ok = month(o.from, where, "from", true);
+      if(month(o.to, where, "to", false) && ok && o.to !== undefined && o.to <= o.from)add(where, "to (" + o.to + ") має бути пізніше за from (" + o.from + ")");
+    }
+    function num(v, where, what){if(present(v) && !CALC.D.dec(v))add(where, what + " " + q(v) + " — не число");}
+    function id(o, where, seen, what){
+      if(typeof o.id !== "string" || !o.id){add(where, "немає id " + what);return false;}
+      if(seen[o.id]){add(where, "id " + q(o.id) + " повторюється");return false;}
+      seen[o.id] = o;return true;
+    }
+    function list(v, where, field, required){
+      if(v === undefined && !required)return [];
+      if(!Array.isArray(v)){add(where, field + (v === undefined ? " відсутній" : " має бути списком"));return [];}
+      return v;
+    }
+    function sorted(items, where, what){
+      for(var i = 1;i < items.length;i++){
+        var a = items[i - 1], b = items[i];
+        if(!isObj(a) || !isObj(b) || !CALC.isMonth(a.from) || !CALC.isMonth(b.from))continue;
+        if(a.from === b.from){add(where, what + ": два записи з однаковим from " + a.from);return;}
+        if(a.from > b.from){add(where, what + " не впорядковані за датою (" + a.from + " стоїть перед " + b.from + ")");return;}
+      }
+    }
+
+    if(!isObj(data))return ["Дані мають бути обʼєктом JSON."];
+    if(data.v !== 1)add("", "невідома версія схеми " + q(data.v) + " (очікується 1)");
+    if(!Array.isArray(data.addresses)){add("", "немає списку адрес (addresses)");return out;}
+    var addrIds = {};
+    data.addresses.forEach(function(a, ai){
+      var aw = "Адреса " + (isObj(a) && a.name ? q(a.name) : "№" + (ai + 1));
+      if(!isObj(a)){add(aw, "має бути обʼєктом");return;}
+      id(a, aw, addrIds, "адреси");
+      if(a.archived !== undefined && typeof a.archived !== "boolean")add(aw, "archived має бути true або false");
+      var svcIds = {};
+      list(a.services, aw, "services", true).forEach(function(s, si){
+        var sw = aw + " › послуга " + (isObj(s) && (s.name || s.id) ? q(s.name || s.id) : "№" + (si + 1));
+        if(!isObj(s)){add(sw, "має бути обʼєктом");return;}
+        id(s, sw, svcIds, "послуги");
+        if(!TYPES[s.type])add(sw, "невідомий тип послуги " + q(s.type) + " (fixed, meter або manual)");
+        period(s, sw);
+        var regIds = {}, regs = s.type === "meter" ? list(s.regs, sw, "regs", true) : [];
+        if(s.type === "meter" && Array.isArray(s.regs) && !s.regs.length)add(sw, "немає жодного лічильника (regs)");
+        regs.forEach(function(r, ri){
+          var rw = sw + " › лічильник " + (isObj(r) && (r.name || r.id) ? q(r.name || r.id) : "№" + (ri + 1));
+          if(!isObj(r)){add(rw, "має бути обʼєктом");return;}
+          id(r, rw, regIds, "лічильника");
+          period(r, rw);
+          var starts = list(r.starts, rw, "starts", true);
+          if(Array.isArray(r.starts) && !starts.length)add(rw, "немає початкового показника (starts)");
+          starts.forEach(function(x, xi){
+            var xw = rw + " › starts №" + (xi + 1);
+            if(!isObj(x)){add(xw, "має бути обʼєктом");return;}
+            month(x.from, xw, "from", true);
+            if(!present(x.start))add(xw, "немає start");else num(x.start, xw, "start");
+            num(x.oldEnd, xw, "oldEnd");
+          });
+          sorted(starts, rw, "записи starts");
+          if(isObj(starts[0]) && CALC.isMonth(starts[0].from) && CALC.isMonth(r.from) && starts[0].from > r.from)
+            add(rw, "перший запис starts (" + starts[0].from + ") пізніше за початок лічильника (" + r.from + ")");
+        });
+        var tariffs = list(s.tariffs, sw, "tariffs", s.type !== "manual");
+        if(s.type === "manual")return;
+        if(Array.isArray(s.tariffs) && !tariffs.length)add(sw, "немає жодного тарифу");
+        tariffs.forEach(function(t, ti){
+          var tw = sw + " › тариф " + (isObj(t) && CALC.isMonth(t.from) ? "з " + t.from : "№" + (ti + 1));
+          if(!isObj(t)){add(tw, "має бути обʼєктом");return;}
+          month(t.from, tw, "from", true);
+          if(isObj(t.price)){
+            if(s.type !== "meter"){add(tw, "окремі ціни для лічильників можливі лише в послузі meter");return;}
+            Object.keys(t.price).forEach(function(k){
+              if(!regIds[k])add(tw, "ціна для невідомого лічильника " + q(k));
+              else if(!present(t.price[k]))add(tw, "порожня ціна для " + q(k));
+              else num(t.price[k], tw, "ціна для " + q(k));
+            });
+            /* every register active while this tariff applies needs a price */
+            var next = tariffs[ti + 1], until = isObj(next) && CALC.isMonth(next.from) ? next.from : null;
+            regs.forEach(function(r){
+              if(!isObj(r) || !r.id || present(t.price[r.id]))return;
+              var overlaps = (!r.to || !CALC.isMonth(t.from) || r.to > t.from) && (!until || !r.from || r.from < until);
+              if(overlaps)add(tw, "немає ціни для лічильника " + q(r.name || r.id));
+            });
+          }else if(!present(t.price))add(tw, "немає ціни");
+          else num(t.price, tw, "ціна");
+        });
+        sorted(tariffs, sw, "тарифи");
+        var first = tariffs.filter(function(t){return isObj(t) && CALC.isMonth(t.from);}).map(function(t){return t.from;}).sort()[0];
+        if(first && CALC.isMonth(s.from) && first > s.from)add(sw, "перший тариф діє з " + first + ", а послуга — з " + s.from);
+      });
+
+      var seenM = {};
+      list(a.months, aw, "months", true).forEach(function(mo, mi){
+        var mw = aw + " › місяць " + (isObj(mo) && typeof mo.m === "string" ? mo.m : "№" + (mi + 1));
+        if(!isObj(mo)){add(mw, "має бути обʼєктом");return;}
+        var okM = month(mo.m, mw, "m", true);
+        if(okM){if(seenM[mo.m])add(mw, "місяць повторюється");seenM[mo.m] = true;}
+        ["r", "man", "bill"].forEach(function(f){if(mo[f] !== undefined && !isObj(mo[f]))add(mw, f + " має бути обʼєктом");});
+        if(isObj(mo.r))Object.keys(mo.r).forEach(function(sid){
+          var s = svcIds[sid];
+          if(!s){add(mw, "показники для невідомої послуги " + q(sid));return;}
+          var sn = q(s.name || sid);
+          if(s.type !== "meter"){add(mw, "показники для послуги " + sn + ", яка не має лічильників");return;}
+          if(okM && !CALC.isActive(s, mo.m))add(mw, "показники для послуги " + sn + " поза періодом її дії");
+          if(!isObj(mo.r[sid])){add(mw, "показники послуги " + sn + " мають бути обʼєктом");return;}
+          var regs = {};
+          (Array.isArray(s.regs) ? s.regs : []).forEach(function(r){if(isObj(r) && r.id)regs[r.id] = r;});
+          Object.keys(mo.r[sid]).forEach(function(rid){
+            var r = regs[rid], v = mo.r[sid][rid];
+            if(!r){add(mw, "показник для невідомого лічильника " + q(rid) + " послуги " + sn);return;}
+            if(okM && present(v) && !CALC.isActive(r, mo.m))add(mw, "показник лічильника " + q(r.name || rid) + " поза періодом його дії");
+            num(v, mw, sn + " › " + q(r.name || rid) + ": показник");
+          });
+        });
+        if(isObj(mo.man))Object.keys(mo.man).forEach(function(sid){
+          var s = svcIds[sid];
+          if(!s)add(mw, "сума для невідомої послуги " + q(sid));
+          else if(s.type !== "manual")add(mw, "сума вручну для послуги " + q(s.name || sid) + ", яка не має типу manual");
+          num(mo.man[sid], mw, "сума " + q(sid));
+        });
+        if(isObj(mo.bill))Object.keys(mo.bill).forEach(function(sid){num(mo.bill[sid], mw, "рахунок " + q(sid));});
+      });
+    });
+    return out;
+  }
+
+  return {store:store, validate:validate, encode:encode, decode:decode, FILE:FILE};
+}/*END DATA*/)(CALC);
 
 /* ---- UI shell ---- */
 (function(){
@@ -407,6 +774,251 @@ var CALC = (/*CALC*/function(){
   }
   window.addEventListener("hashchange", function(){route();window.scrollTo(0, 0);});
   route();
+
+  /* ---- Session: owner / repo / token in localStorage ---- */
+  var K = {owner:"komunalka.owner", repo:"komunalka.repo", token:"komunalka.token", addr:"komunalka.addr", arch:"komunalka.archived"};
+  var DEFAULT_REPO = "komunalka-data";
+  function lsGet(k){try{return localStorage.getItem(k) || "";}catch(e){return "";}}
+  function lsSet(k, v){try{localStorage.setItem(k, v);}catch(e){}}
+  function lsDel(k){try{localStorage.removeItem(k);}catch(e){}}
+  function $(id){return document.getElementById(id);}
+  var form = $("loginForm"), fOwner = $("fOwner"), fToken = $("fToken"), fRepo = $("fRepo"), loginErr = $("loginErr"), loginBtn = $("loginBtn");
+  var store = null, problems = [], ui = {addr:lsGet(K.addr), month:null, archived:lsGet(K.arch) === "1"};
+
+  function view(name){
+    $("login").hidden = name !== "login";
+    $("loading").hidden = name !== "loading";
+    $("app").hidden = name !== "app";
+    $("nav").hidden = name !== "app";
+    $("logoutBtn").hidden = name === "login";
+  }
+  function setErr(msg){loginErr.textContent = msg || "";loginErr.hidden = !msg;}
+  function showLogin(msg){store = null;clearApp();view("login");setErr(msg);}
+  function clearApp(){["banner", "addrBar", "monthBody", "historyBody", "connCard"].forEach(function(id){$(id).textContent = "";});}
+
+  function connect(cfg){
+    var s = DATA.store({owner:cfg.owner, repo:cfg.repo, token:cfg.token, fetch:function(u, o){return window.fetch(u, o);}});
+    return s.load().then(function(){store = s;problems = DATA.validate(s.data());view("app");render();});
+  }
+  /* Chrome/Edge: also offer to save the login via the Credential Management API (others rely on the form submit). */
+  function rememberCredential(cfg){
+    try{if(window.PasswordCredential && navigator.credentials)navigator.credentials.store(new window.PasswordCredential({id:cfg.owner, password:cfg.token, name:cfg.owner + "/" + cfg.repo}))["catch"](function(){});}catch(e){}
+  }
+
+  form.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var cfg = {owner:fOwner.value.trim().replace(/^@/, ""), token:fToken.value.trim(), repo:fRepo.value.trim() || DEFAULT_REPO};
+    if(!cfg.owner || !cfg.token){setErr("Вкажіть власника й токен.");return;}
+    setErr("");loginBtn.disabled = true;loginBtn.textContent = "Перевіряю…";
+    connect(cfg).then(function(){
+      lsSet(K.owner, cfg.owner);lsSet(K.repo, cfg.repo);lsSet(K.token, cfg.token);
+      rememberCredential(cfg);
+    }, function(e){view("login");setErr(e && e.message || String(e));}).then(function(){
+      loginBtn.disabled = false;loginBtn.textContent = "Увійти";
+    });
+  });
+
+  function logout(){
+    [K.owner, K.repo, K.token, K.addr, K.arch].forEach(lsDel);
+    ui = {addr:"", month:null, archived:false};problems = [];
+    form.reset();
+    showLogin("");
+  }
+  $("logoutBtn").addEventListener("click", logout);
+
+  /* ---- Formatting ---- */
+  var MONTHS = ["січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень"];
+  function monthName(m){return MONTHS[parseInt(m.slice(5), 10) - 1] + " " + m.slice(0, 4);}
+  /* exact decimal string "1234.5" -> "1 234,5" */
+  function fmt(s){
+    if(s === null || s === undefined)return "—";
+    var neg = s.charAt(0) === "-", p = (neg ? s.slice(1) : s).split(".");
+    p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    return (neg ? "−" : "") + p.join(",");
+  }
+  var ST_CLASS = {};
+  ST_CLASS[CALC.STATUS.OK] = "st-ok";ST_CLASS[CALC.STATUS.MISSING] = "st-missing";ST_CLASS[CALC.STATUS.ERROR] = "st-error";
+
+  /* tiny DOM builder: el("td", {class:"x", colspan:5}, "text" | node | [nodes]) */
+  function el(tag, attrs, kids){
+    var n = document.createElement(tag);
+    if(attrs)Object.keys(attrs).forEach(function(k){if(attrs[k] !== null && attrs[k] !== undefined)n.setAttribute(k, attrs[k]);});
+    (Array.isArray(kids) ? kids : kids === undefined || kids === null ? [] : [kids]).forEach(function(c){
+      if(c !== null && c !== undefined)n.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
+    });
+    return n;
+  }
+  function status(st){return el("span", {"class":"st " + (ST_CLASS[st] || "")}, st);}
+  function safe(box, fn){
+    try{fn();}catch(e){box.textContent = "";box.appendChild(el("div", {"class":"card msg-err"}, "Не вдалося показати: " + (e && e.message || e)));}
+  }
+
+  /* ---- Rendering ---- */
+  function addresses(){
+    var d = store && store.data();
+    return d && Array.isArray(d.addresses) ? d.addresses.filter(function(a){return a && typeof a === "object";}) : [];
+  }
+  function visibleAddresses(){
+    var all = addresses(), active = all.filter(function(a){return !a.archived;});
+    return ui.archived || !active.length ? all : active;
+  }
+  function currentAddr(){
+    var list = visibleAddresses();
+    return list.filter(function(a){return a.id === ui.addr;})[0] || list[0] || null;
+  }
+
+  function render(){
+    if(!store)return;
+    renderBanner();renderBar();
+    var addr = currentAddr();
+    safe($("monthBody"), function(){renderMonth(addr);});
+    safe($("historyBody"), function(){renderHistory(addr);});
+    renderConn();
+  }
+
+  function renderBanner(){
+    var b = $("banner");b.textContent = "";b.hidden = !problems.length;
+    if(!problems.length)return;
+    var det = el("details", null, [el("summary", null, "У даних знайдено проблеми: " + problems.length),
+      el("ul", null, problems.map(function(p){return el("li", null, p);}))]);
+    if(problems.length <= 3)det.open = true;
+    b.appendChild(det);
+  }
+
+  function renderBar(){
+    var bar = $("addrBar"), all = addresses(), list = visibleAddresses(), cur = currentAddr();
+    bar.textContent = "";
+    if(!all.length){bar.appendChild(el("div", {"class":"card grow"}, "У даних ще немає жодної адреси."));return;}
+    var sel = el("select", {id:"addrSel", "aria-label":"Адреса"}, list.map(function(a){
+      return el("option", {value:a.id}, (a.name || a.id) + (a.archived ? " (архів)" : ""));
+    }));
+    if(cur)sel.value = cur.id;
+    sel.addEventListener("change", function(){ui.addr = sel.value;ui.month = null;lsSet(K.addr, sel.value);render();});
+    bar.appendChild(el("label", {"class":"grow"}, sel));
+    if(all.some(function(a){return a.archived;})){
+      var cb = el("input", {type:"checkbox", id:"archChk"});
+      cb.checked = ui.archived;
+      cb.addEventListener("change", function(){ui.archived = cb.checked;if(cb.checked)lsSet(K.arch, "1");else lsDel(K.arch);render();});
+      bar.appendChild(el("label", {"class":"chk"}, [cb, "Показати архівні"]));
+    }
+  }
+
+  function renderMonth(addr){
+    var box = $("monthBody");box.textContent = "";
+    if(!addr)return;
+    var months = CALC.monthsOf(addr);
+    if(!months.length){box.appendChild(el("div", {"class":"card muted"}, "Для цієї адреси ще немає показників."));return;}
+    if(months.indexOf(ui.month) < 0)ui.month = months[months.length - 1];
+    var i = months.indexOf(ui.month);
+
+    var sel = el("select", {"aria-label":"Місяць"}, months.slice().reverse().map(function(m){return el("option", {value:m}, monthName(m));}));
+    sel.value = ui.month;
+    sel.addEventListener("change", function(){ui.month = sel.value;renderMonth(addr);});
+    function step(d, label, text){
+      var b = el("button", {"class":"btn", type:"button", "aria-label":label}, text);
+      b.disabled = !months[i + d];
+      b.addEventListener("click", function(){ui.month = months[i + d];renderMonth(addr);});
+      return b;
+    }
+    box.appendChild(el("div", {"class":"row"}, [step(-1, "Попередній місяць", "‹"), el("label", {"class":"grow"}, sel), step(1, "Наступний місяць", "›")]));
+
+    var c = CALC.calcMonth(addr, ui.month);
+    var rows = [];
+    c.services.forEach(function(s){
+      rows.push(el("tr", {"class":"svc"}, [
+        el("td", {colspan:5}, s.name + (s.unit && s.type === "meter" ? ", " + s.unit : "")),
+        el("td", {"class":"num"}, s.amount !== null ? CALC.money(s.amount) : status(s.status))
+      ]));
+      s.lines.forEach(function(l){
+        var label = l.kind === "fixed" ? "Фіксована плата" : l.kind === "manual" ? "Внесено вручну"
+          : (l.regName || "") + (l.kind === "old" ? " (старий лічильник)" : "");
+        rows.push(el("tr", {"class":"ln num"}, [el("td", null, label), el("td", null, fmt(l.prev)), el("td", null, fmt(l.cur)),
+          el("td", null, fmt(l.cons)), el("td", null, l.kind === "manual" ? "—" : fmt(l.price)), el("td", null, CALC.money(l.amount))]));
+      });
+    });
+    var table = el("table", {"class":"tbl lines"}, [
+      el("thead", null, el("tr", null, ["Послуга", "Попер.", "Поточ.", "Спож.", "Тариф", "Сума"].map(function(h){return el("th", {scope:"col"}, h);}))),
+      el("tbody", null, rows.length ? rows : el("tr", null, el("td", {colspan:6, "class":"muted"}, "Цього місяця не діє жодна послуга."))),
+      el("tfoot", null, el("tr", null, [el("td", {colspan:5}, "Разом"), el("td", {"class":"num"}, c.total !== null ? CALC.money(c.total) : "—")]))
+    ]);
+    box.appendChild(el("div", {"class":"card"}, table));
+
+    var sum = el("div", {"class":"card"}, el("div", {"class":"total"}, [
+      el("div", null, [el("div", {"class":"muted small"}, "Разом за " + monthName(ui.month)), status(c.status)]),
+      el("div", {"class":"sum num"}, c.total !== null ? CALC.money(c.total) + " грн" : "—")
+    ]));
+    var reasons = c.issues.filter(function(x){return x.level !== "warning";}), warns = c.issues.filter(function(x){return x.level === "warning";});
+    function issueList(title, list){
+      sum.appendChild(el("div", null, [el("div", {"class":"small muted"}, title), el("ul", {"class":"issues"}, list.map(function(x){
+        var s = c.services.filter(function(v){return v.id === x.service;})[0];
+        return el("li", {"class":"lv-" + x.level}, (s ? s.name + ": " : "") + x.msg);
+      }))]));
+    }
+    if(reasons.length)issueList(c.status === CALC.STATUS.ERROR ? "Помилки та пропуски:" : "Чого бракує:", reasons);
+    if(warns.length)issueList("Попередження (сума рахується):", warns);
+    box.appendChild(sum);
+  }
+
+  function renderHistory(addr){
+    var box = $("historyBody");box.textContent = "";
+    if(!addr)return;
+    var months = CALC.monthsOf(addr);
+    if(!months.length){box.appendChild(el("div", {"class":"card muted"}, "Для цієї адреси ще немає показників."));return;}
+    var years = {}, order = [];
+    months.forEach(function(m){
+      var y = m.slice(0, 4);
+      if(!years[y]){years[y] = [];order.push(y);}
+      years[y].push(CALC.calcMonth(addr, m));
+    });
+    var body = [];
+    order.forEach(function(y){
+      var list = years[y], filled = list.filter(function(c){return c.total !== null;});
+      list.forEach(function(c){
+        var link = el("a", {href:"#month"}, monthName(c.m));
+        link.addEventListener("click", function(){ui.month = c.m;renderMonth(addr);});
+        var warn = c.issues.some(function(x){return x.level === "warning";});
+        body.push(el("tr", null, [el("td", null, link), el("td", {"class":"num"}, CALC.money(c.total)),
+          el("td", null, [status(c.status), warn ? el("span", {"class":"lv-warning", title:"Є попередження"}, " ⚠") : null])]));
+      });
+      body.push(el("tr", {"class":"yr"}, [el("td", null, "Разом за " + y),
+        el("td", {"class":"num"}, CALC.money(filled.reduce(function(a, c){return a + c.total;}, 0))),
+        el("td", {"class":"small"}, "заповнено " + filled.length + " з " + list.length)]));
+    });
+    box.appendChild(el("div", {"class":"card"}, el("table", {"class":"tbl"}, [
+      el("thead", null, el("tr", null, [el("th", {scope:"col"}, "Місяць"), el("th", {scope:"col"}, "Сума, грн"), el("th", {scope:"col"}, "Статус")])),
+      el("tbody", null, body)
+    ])));
+  }
+
+  function renderConn(){
+    var box = $("connCard");box.textContent = "";
+    var btn = el("button", {"class":"btn", type:"button"}, "Оновити дані");
+    var msg = el("p", {"class":"msg-err", role:"alert", hidden:""});
+    btn.addEventListener("click", function(){
+      btn.disabled = true;msg.hidden = true;
+      store.load().then(function(){problems = DATA.validate(store.data());render();}, function(e){
+        if(e.kind === "auth"){lsDel(K.token);showLogin(e.message);return;}
+        msg.textContent = e.message;msg.hidden = false;btn.disabled = false;
+      });
+    });
+    var out = el("button", {"class":"btn", type:"button"}, "Вийти");
+    out.addEventListener("click", logout);
+    box.appendChild(el("h2", null, "Підключення"));
+    box.appendChild(el("p", null, ["Дані: ", el("b", null, store.where), " · " + DATA.FILE]));
+    box.appendChild(el("div", {"class":"row"}, [btn, out]));
+    box.appendChild(msg);
+  }
+
+  /* ---- Start: with a saved session load right away, otherwise only the login form ---- */
+  var saved = {owner:lsGet(K.owner), repo:lsGet(K.repo) || DEFAULT_REPO, token:lsGet(K.token)};
+  fOwner.value = saved.owner;fRepo.value = saved.repo;
+  if(saved.owner && saved.token){
+    view("loading");
+    connect(saved).then(null, function(e){
+      if(e && e.kind === "auth")lsDel(K.token);else fToken.value = saved.token;
+      showLogin(e && e.message || String(e));
+    });
+  }else showLogin("");
 })();
 </script>
 </body>
