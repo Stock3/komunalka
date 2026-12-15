@@ -118,33 +118,105 @@ input.inum{text-align:right;font-variant-numeric:tabular-nums;font-size:17px}
 input[aria-invalid="true"]{border-color:var(--err);background:var(--err-soft)}
 input.is-dirty{border-color:var(--acc)}
 input.is-warn{border-color:var(--warn)}
-.savebar{position:sticky;bottom:calc(var(--nav-h) + 8px + env(safe-area-inset-bottom,0px));z-index:4;box-shadow:0 4px 18px rgba(0,0,0,.14);padding:10px 14px}
-.card.savebar > * + *{margin-top:8px}
-.sb-top{display:flex;justify-content:space-between;align-items:center;gap:8px 12px}
-.sb-info{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:13px;color:var(--muted)}
-.sb-sum{font-size:21px;font-weight:700;white-space:nowrap}
-.sb-act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.sb-act .note{flex:1 1 110px}
-.msg-ok{color:var(--ok);font-weight:600}
-.note{font-size:13px;color:var(--muted)}
-/* Reconciliation rows: name on its own line on phones, then calculated | bill | difference. */
-.rc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.rc:first-child{border-top:0;padding-top:0}
-.rc .nm{grid-column:1/-1;font-weight:700}
-.rc .c{text-align:right;font-variant-numeric:tabular-nums}
-.rc .cap{display:block;font-size:12px;color:var(--muted);font-weight:600}
-.rc-head{display:none}
-.rc-head + .rc{border-top:0;padding-top:0}
-.rc.tot{border-top:2px solid var(--line);font-weight:700}
-.d-pos{color:var(--warn)}
-.d-zero{color:var(--ok)}
-@media (min-width:560px){
-  .rc{grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr))}
-  .rc .nm{grid-column:auto}
-  .rc .cap{display:none}
-  .rc-head{display:grid;font-size:12px;color:var(--muted);font-weight:600;padding-top:0;border-top:0}
-  .rc-head + .rc{border-top:1px solid var(--line);padding-top:10px}
+/* Bottom bar of Місяць: one row — label (or status / save result / why «Надіслати» is off) over the total, then the buttons.
+   Phones: docked right above the tab bar; wide screens: a floating card at the bottom of the column.
+   .sb-space after it keeps the last card clear of it. */
+.savebar{position:fixed;left:0;right:0;bottom:calc(var(--nav-h) + 1px + env(safe-area-inset-bottom,0px));z-index:4;
+  background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.08)}
+.sb-in{display:flex;align-items:center;gap:8px;min-height:56px;padding-top:6px;padding-bottom:6px}
+.sb-info{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.sb-lab{font-size:12px;line-height:1.3;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-lab.msg-ok{color:var(--ok)}
+.sb-lab.msg-err{color:var(--err);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;cursor:pointer}
+.sb-lab.msg-err.full{display:block}
+.sb-tot{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap;overflow:hidden}
+.sb-sum{font-size:17px;font-weight:700;line-height:1.3}
+.sb-sum .u{font-size:13px;font-weight:600;color:var(--muted)}
+.sb-tot .st{padding:0 8px;font-size:12px}
+.sb-act{display:flex;gap:6px;align-items:center;flex:0 0 auto}
+.sb-act .btn{min-height:40px;padding:6px 12px;font-size:14px;white-space:nowrap}
+.sb-act .btn .ic{display:none}
+.sb-space{height:62px}
+@media (max-width:439.98px){
+  .sb-act .btn{padding:6px 10px;font-size:13px}
+  .sb-sum{font-size:16px}
+  .sb-sum .u{display:none}
 }
+@media (max-width:379.98px){
+  .sb-act .btn.icn{width:40px;padding:0}
+  .sb-act .btn.icn .ic{display:inline;font-size:18px;line-height:1}
+  .sb-act .btn.icn .lb{display:none}
+}
+.msg-ok{color:var(--ok);font-weight:600}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.note{font-size:13px;color:var(--muted)}
+
+/* Історія: charts (plain SVG), year blocks, expandable month rows.
+   Series colours: one fixed slot per service (its position in settings), validated for colour-blind separation on both surfaces. */
+:root{--c0:#257de0;--c1:#f47230;--c2:#00b894;--c3:#f2a600;--c4:#ee7fac;--c5:#008a17;--c6:#6a4ce2;--c7:#ec4647;--c8:#8b95a5;--grid:#E7EAF0;--axis:#C2C8D2}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --c0:#338ced;--c1:#e76624;--c2:#00a888;--c3:#d28e05;--c4:#e24d8b;--c5:#0aac23;--c6:#9887ef;--c7:#eb6263;--c8:#6f7a8c;--grid:#263040;--axis:#3A4558}}
+:root[data-theme="dark"]{--c0:#338ced;--c1:#e76624;--c2:#00a888;--c3:#d28e05;--c4:#e24d8b;--c5:#0aac23;--c6:#9887ef;--c7:#eb6263;--c8:#6f7a8c;--grid:#263040;--axis:#3A4558}
+.k0{fill:var(--c0);background:var(--c0)}.k1{fill:var(--c1);background:var(--c1)}.k2{fill:var(--c2);background:var(--c2)}
+.k3{fill:var(--c3);background:var(--c3)}.k4{fill:var(--c4);background:var(--c4)}.k5{fill:var(--c5);background:var(--c5)}
+.k6{fill:var(--c6);background:var(--c6)}.k7{fill:var(--c7);background:var(--c7)}.k8{fill:var(--c8);background:var(--c8)}
+.sw{display:inline-block;flex:0 0 auto;width:10px;height:10px;border-radius:3px}
+.lk{display:inline-block;flex:0 0 auto;width:12px;height:3px;border-radius:2px}
+.seg2{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.seg2 button{border:0;background:none;padding:6px 14px;min-height:40px;font-size:14px;font-weight:600;color:var(--muted)}
+.seg2 button + button{border-left:1px solid var(--line)}
+.seg2 button[aria-pressed="true"]{background:var(--acc-soft);color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 14px;min-height:36px;font-size:14px;font-weight:600;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--acc-soft);border-color:var(--acc);color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;list-style:none;font-size:13px;color:var(--muted)}
+.legend li{display:inline-flex;align-items:center;gap:6px}
+.ch-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ch-h h2{margin:0}
+.chart{position:relative;display:flex;margin-top:12px}
+.ch-axis{flex:0 0 auto;display:block}
+.ch-scroll{flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.ch-scroll svg{display:block}
+.chart text{font-family:var(--f-body);font-size:11px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.chart .yr{font-weight:700}
+.chart .grid{stroke:var(--grid);stroke-width:1;shape-rendering:crispEdges}
+.chart .base{stroke:var(--axis);stroke-width:1;shape-rendering:crispEdges}
+.chart .bar{transition:opacity .12s}
+.chart.has-act .bar{opacity:.4}
+.chart.has-act .bar.act{opacity:1}
+.chart .hit{fill:transparent;cursor:pointer;outline:none}
+.chart .hit:focus-visible{stroke:var(--acc);stroke-width:2}
+.chart .gl-missing{fill:var(--warn);font-weight:700;font-size:13px}
+.chart .gl-error{fill:var(--err);font-weight:700;font-size:13px}
+.tip{position:absolute;top:0;z-index:2;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 4px 16px rgba(0,0,0,.16);padding:8px 10px;font-size:13px;min-width:150px;max-width:240px}
+.tip .t{color:var(--muted);font-size:12px}
+.tip .v{font-size:15px;font-weight:700}
+.tip ul{list-style:none;margin:4px 0 0;padding:0}
+.tip li{display:flex;align-items:center;gap:6px;padding:1px 0}
+.tip li b{font-weight:600}
+.tip li span.n{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-note{margin-top:8px}
+/* breakdown rows: service · consumption · amount */
+.bd{display:flex;flex-direction:column}
+.bd-r{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(84px,auto);gap:0 12px;align-items:baseline;padding:5px 0;font-size:14px}
+.bd-r .nm{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
+.bd-r .cs{color:var(--muted);text-align:right;white-space:nowrap}
+.bd-r .am{text-align:right;white-space:nowrap;font-weight:600}
+.bd-r .rg{grid-column:1/-1;padding-left:18px;font-size:12px;color:var(--muted)}
+.yh{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.yh h2{margin:0;font-size:20px}
+.yh .yt{font-size:20px;font-weight:700;white-space:nowrap}
+.mrows{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.mrow{border-bottom:1px solid var(--line)}
+.mrow:last-child{border-bottom:0}
+.mbtn{display:flex;width:100%;align-items:center;gap:8px;background:none;border:0;padding:10px 0;min-height:48px;text-align:left}
+.mbtn .mn{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:600}
+.mbtn .mt{font-weight:700;white-space:nowrap}
+.mbtn::after{content:"";flex:0 0 auto;width:7px;height:7px;margin:0 4px 3px 2px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
+.mbtn[aria-expanded="true"]::after{transform:rotate(45deg)}
+.mpanel{padding:0 0 12px 0}
+.mpanel .row{margin-top:6px}
 
 /* Settings: one panel at a time, lists with tap-to-edit and ↑/↓ */
 .ph{display:flex;flex-direction:column;gap:2px}
@@ -209,7 +281,7 @@ input.is-warn{border-color:var(--warn)}
 .sheet-act .btn{padding:9px 8px}
 @media (min-width:760px){.sheet{margin:auto;border-radius:16px}}
 
-.nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:1px solid var(--line);
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-top:1px solid var(--line);
   padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--nav-h);color:var(--muted);text-decoration:none;font-size:12px;font-weight:600}
 .nav a .ic{font-size:20px;line-height:1}
@@ -219,7 +291,10 @@ input.is-warn{border-color:var(--warn)}
   .nav{position:sticky;top:65px;bottom:auto;width:calc(100% - 32px);max-width:var(--w);margin:12px auto 0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
   .nav a{min-height:48px;flex-direction:row;gap:8px;font-size:14px}
   main{padding-bottom:48px}
-  .savebar{bottom:12px}
+  .savebar{left:50%;right:auto;bottom:12px;transform:translateX(-50%);width:calc(100% - 32px);max-width:var(--w);
+    border:1px solid var(--line);border-radius:var(--r);box-shadow:0 4px 18px rgba(0,0,0,.14)}
+  .savebar .sb-in{padding-left:14px;padding-right:10px}
+  .sb-space{height:56px}
 }
 </style>
 </head>
@@ -236,7 +311,6 @@ input.is-warn{border-color:var(--warn)}
 
 <nav class="nav" id="nav" aria-label="Розділи" hidden>
   <a href="#month" data-tab="month"><span class="ic" aria-hidden="true">🧾</span>Місяць</a>
-  <a href="#recon" data-tab="recon"><span class="ic" aria-hidden="true">⚖️</span>Звірка</a>
   <a href="#history" data-tab="history"><span class="ic" aria-hidden="true">📈</span>Історія</a>
   <a href="#settings" data-tab="settings"><span class="ic" aria-hidden="true">⚙️</span>Налаштування</a>
 </nav>
@@ -274,10 +348,6 @@ input.is-warn{border-color:var(--warn)}
     <section id="scr-month" data-screen="month">
       <h1>Місяць</h1>
       <div class="stack" id="monthBody"></div>
-    </section>
-    <section id="scr-recon" data-screen="recon" hidden>
-      <h1>Звірка</h1>
-      <div class="stack" id="reconBody"></div>
     </section>
     <section id="scr-history" data-screen="history" hidden>
       <h1>Історія</h1>
@@ -1641,6 +1711,125 @@ var SHARE = (/*SHARE*/function(CALC){
     encode:encode, decode:decode, fromHash:fromHash, link:link};
 }/*END SHARE*/)(CALC);
 
+/* History: amounts and consumption per month and per year, per service and per register, built only from CALC
+   (no DOM, no globals). Tested by tests/history.test.js.
+   Sums (years, charts) count complete months only (CALC total !== null); incomplete and error months keep their status. */
+var HISTORY = (/*HISTORY*/function(CALC){
+  "use strict";
+  var D = CALC.D, ZERO = D.dec(0);
+  function isObj(o){return !!o && typeof o === "object" && !Array.isArray(o);}
+  function addDec(a, s){var d = D.dec(s);return d ? (a ? D.add(a, d) : d) : a;}
+
+  /* Services in settings order with a stable colour slot (their position); a meter's registers likewise. */
+  function services(addr){
+    return (addr && Array.isArray(addr.services) ? addr.services : []).filter(isObj).map(function(s, i){
+      var regs = s.type === "meter" && Array.isArray(s.regs) ? s.regs.filter(isObj) : [];
+      return {id:s.id, name:s.name || s.id, type:s.type, unit:s.unit || "", slot:i,
+        regs:regs.map(function(r, j){return {id:r.id, name:r.name || r.id, slot:j};})};
+    });
+  }
+
+  /* One month, reduced from CALC.calcMonth.
+     -> {m, status, total, warn, services:[{id, name, type, unit, status, amount, cons, regs:[{id, name, cons}]}]}
+     amount: kopecks or null; cons (meter only, exact decimal string): all registers together, the old meter's remainder
+     in a replacement month included; regs: per active register. cons and regs are null unless the service is complete. */
+  function month(addr, m){
+    var c = CALC.calcMonth(addr, m);
+    return {m:m, status:c.status, total:c.total, warn:c.issues.some(function(x){return x.level === "warning";}),
+      services:c.services.map(function(s){
+        var out = {id:s.id, name:s.name, type:s.type, unit:s.unit, status:s.status, amount:s.amount, cons:null, regs:null};
+        if(s.type !== "meter" || s.amount === null)return out;
+        var sum = ZERO, regs = [], byId = {};
+        s.lines.forEach(function(l){
+          if(l.kind !== "meter" && l.kind !== "old")return;
+          var r = byId[l.reg];
+          if(!r){r = byId[l.reg] = {id:l.reg, name:l.regName, d:ZERO};regs.push(r);}
+          r.d = addDec(r.d, l.cons);sum = addDec(sum, l.cons);
+        });
+        out.cons = D.str(sum);
+        out.regs = regs.map(function(r){return {id:r.id, name:r.name, cons:D.str(r.d)};});
+        return out;
+      })};
+  }
+
+  /* Adds a complete month's services into a year's per-service totals (map by id, list in first-seen order). */
+  function accumulate(acc, mo){
+    mo.services.forEach(function(s){
+      var a = acc.map[s.id];
+      if(!a){a = acc.map[s.id] = {id:s.id, name:s.name, type:s.type, unit:s.unit, amount:0, cons:null, regs:null, months:0, _r:{}};acc.list.push(a);}
+      a.amount += s.amount;a.months++;
+      if(s.cons === null)return;
+      a.cons = addDec(a.cons, s.cons);
+      if(!a.regs)a.regs = [];
+      s.regs.forEach(function(r){
+        var x = a._r[r.id];
+        if(!x){x = a._r[r.id] = {id:r.id, name:r.name, cons:null};a.regs.push(x);}
+        x.cons = addDec(x.cons, r.cons);
+      });
+    });
+  }
+  function finish(a, order){
+    a.list.sort(function(x, y){return (order[x.id] === undefined ? 1e9 : order[x.id]) - (order[y.id] === undefined ? 1e9 : order[y.id]);});
+    return a.list.map(function(s){
+      return {id:s.id, name:s.name, type:s.type, unit:s.unit, amount:s.amount, months:s.months, cons:s.cons ? D.str(s.cons) : null,
+        regs:s.regs ? s.regs.map(function(r){return {id:r.id, name:r.name, cons:r.cons ? D.str(r.cons) : "0"};}) : null};
+    });
+  }
+
+  /* Everything the Історія tab shows for one address.
+     -> {services: services(addr), months:[month() for each CALC.monthsOf month], years:[{year, total, filled, count, complete,
+        services:[{id, name, type, unit, amount, months, cons, regs}], months:[…]}]} — years and months oldest first.
+     total, services: complete months only; filled of count months are complete. */
+  function build(addr){
+    var meta = services(addr), order = {}, years = [], byYear = {};
+    meta.forEach(function(s, i){order[s.id] = i;});
+    var months = CALC.monthsOf(addr).map(function(m){return month(addr, m);});
+    months.forEach(function(mo){
+      var y = mo.m.slice(0, 4), Y = byYear[y];
+      if(!Y){Y = byYear[y] = {year:y, total:0, filled:0, count:0, months:[], acc:{map:{}, list:[]}};years.push(Y);}
+      Y.months.push(mo);Y.count++;
+      if(mo.total === null)return;
+      Y.filled++;Y.total += mo.total;
+      accumulate(Y.acc, mo);
+    });
+    return {services:meta, months:months, years:years.map(function(Y){
+      return {year:Y.year, total:Y.total, filled:Y.filled, count:Y.count, complete:Y.filled === Y.count, months:Y.months, services:finish(Y.acc, order)};
+    })};
+  }
+
+  /* Meter services that have consumption in at least one complete month (the consumption chart's choices). */
+  function meterServices(h){
+    return h.services.filter(function(s){
+      return s.type === "meter" && h.months.some(function(mo){
+        return mo.total !== null && mo.services.some(function(x){return x.id === s.id && x.cons !== null;});
+      });
+    });
+  }
+
+  /* Consumption of one meter service per month, for the chart: one entry per month of `months` (default: all of h.months).
+     -> [{m, status, active, ok, cons:number|null, regs:{regId: number}}] — ok: the month is complete (else no bar). */
+  function consumption(h, sid, months){
+    return (months || h.months).map(function(mo){
+      var s = mo.services.filter(function(x){return x.id === sid;})[0], ok = !!s && mo.total !== null && s.cons !== null, regs = {};
+      if(ok)s.regs.forEach(function(r){regs[r.id] = Number(r.cons);});
+      return {m:mo.m, status:mo.status, active:!!s, ok:ok, cons:ok ? Number(s.cons) : null, regs:regs};
+    });
+  }
+
+  /* Axis ticks from 0 covering `max`: about `count` steps of 1, 2, 2.5 or 5 × 10^k. -> [0, step, …, top] */
+  function ticks(max, count){
+    count = count || 4;
+    if(!(max > 0))return [0, 1];
+    var raw = max / count, p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), step = p * 10;
+    [1, 2, 2.5, 5, 10].some(function(f){if(f * p >= raw){step = f * p;return true;}return false;});
+    var out = [];
+    for(var i = 0;out.length === 0 || out[out.length - 1] < max - 1e-9;i++)out.push(Math.round(i * step * 1e6) / 1e6);
+    return out;
+  }
+
+  return {services:services, month:month, build:build, meterServices:meterServices, consumption:consumption, ticks:ticks};
+}/*END HISTORY*/)(CALC);
+
 /* ---- UI shell ---- */
 (function(){
   "use strict";
@@ -1664,7 +1853,9 @@ var SHARE = (/*SHARE*/function(CALC){
   var sharedPayload = SHARE.fromHash(location.hash);
   if(sharedPayload !== null){viewer(sharedPayload);return;}
 
-  var TABS = ["month", "recon", "history", "settings"];
+  /* The Звірка tab (landlord's bills, #recon) is hidden for now: CALC.reconcile, ENTRY's "recon" fields and the `bill` data stay,
+     so it can come back; an old #recon link opens Місяць. */
+  var TABS = ["month", "history", "settings"];
   function route(){
     var tab = location.hash.replace(/^#/, "");
     if(TABS.indexOf(tab) < 0)tab = "month";
@@ -1676,6 +1867,7 @@ var SHARE = (/*SHARE*/function(CALC){
   window.addEventListener("hashchange", function(){
     if(SHARE.fromHash(location.hash) !== null){location.reload();return;} // a shared link pasted into this tab
     route();window.scrollTo(0, 0);
+    if(location.hash === "#history")drawHistory();
   });
   route();
 
@@ -1699,6 +1891,8 @@ var SHARE = (/*SHARE*/function(CALC){
     return mem;
   })();
   var drafts = null, saving = false, flash = {};
+  /* unsaved forms the owner can see (a draft of the hidden Звірка tab is kept, but does not count) */
+  function monthDrafts(){return drafts ? drafts.list().filter(function(d){return d.kind === "month";}).length : 0;}
 
   function view(name){
     $("login").hidden = name !== "login";
@@ -1709,7 +1903,7 @@ var SHARE = (/*SHARE*/function(CALC){
   }
   function setErr(msg){loginErr.textContent = msg || "";loginErr.hidden = !msg;}
   function showLogin(msg){store = null;saving = false;flash = {};clearApp();view("login");setErr(msg);}
-  function clearApp(){["banner", "addrBar", "monthBody", "reconBody", "historyBody", "setBody"].forEach(function(id){$(id).textContent = "";});}
+  function clearApp(){["banner", "addrBar", "monthBody", "historyBody", "setBody"].forEach(function(id){$(id).textContent = "";});}
 
   function connect(cfg){
     var s = DATA.store({owner:cfg.owner, repo:cfg.repo, token:cfg.token, fetch:function(u, o){return window.fetch(u, o);}});
@@ -1734,7 +1928,7 @@ var SHARE = (/*SHARE*/function(CALC){
   });
 
   function logout(){
-    var n = drafts ? drafts.list().length : 0;
+    var n = monthDrafts();
     if(n && !window.confirm("Є незбережені зміни (форм: " + n + "). Під час виходу їх буде стерто з цього браузера. Вийти?"))return;
     ENTRY.drafts(LS).clearAll();drafts = null;
     [K.owner, K.repo, K.token, K.addr, K.arch].forEach(lsDel);
@@ -1821,7 +2015,7 @@ var SHARE = (/*SHARE*/function(CALC){
     }
   }
 
-  /* ---- Entry forms: Місяць (readings, manual amounts) and Звірка (landlord's bills) ---- */
+  /* ---- Entry form Місяць (readings, manual amounts) ---- */
   var uidN = 0;
   function uid(){return "f" + (++uidN);}
   function todayMonth(){var d = new Date();return d.getFullYear() + "-" + (d.getMonth() < 9 ? "0" : "") + (d.getMonth() + 1);}
@@ -1829,7 +2023,6 @@ var SHARE = (/*SHARE*/function(CALC){
   function renderEntry(){
     var addr = currentAddr();
     safe($("monthBody"), function(){renderMonth(addr);});
-    safe($("reconBody"), function(){renderRecon(addr);});
   }
   function afterData(){problems = DATA.validate(store.data());render();}
 
@@ -1837,12 +2030,12 @@ var SHARE = (/*SHARE*/function(CALC){
   function monthList(addr){
     var set = {};
     CALC.monthsOf(addr).forEach(function(m){set[m] = 1;});
-    drafts.months(addr.id).forEach(function(m){set[m] = 1;});
+    drafts.months(addr.id, "month").forEach(function(m){set[m] = 1;});
     if(ui.extra && ui.extra.addr === addr.id)set[ui.extra.m] = 1;
     return Object.keys(set).sort();
   }
   function monthNav(addr, months, extra){
-    var i = months.indexOf(ui.month), withDraft = drafts.months(addr.id), known = {};
+    var i = months.indexOf(ui.month), withDraft = drafts.months(addr.id, "month"), known = {};
     (addr.months || []).forEach(function(mo){if(mo && mo.m)known[mo.m] = 1;});
     var sel = el("select", {"aria-label":"Місяць"}, months.slice().reverse().map(function(m){
       return el("option", {value:m}, monthName(m) + (withDraft.indexOf(m) >= 0 ? " · чернетка" : known[m] ? "" : " · новий"));
@@ -1895,30 +2088,48 @@ var SHARE = (/*SHARE*/function(CALC){
     inp.classList.toggle("is-warn", !!text && level === "warning");
   }
 
-  /* Sticky bar with the total, «Зберегти» and the result of the last save. */
+  /* Bottom bar, one row: a label over the total and status, then Зберегти / Скасувати / Надіслати.
+     The label gives way to what matters now: saving, the last save's result, unsaved fields, or why «Надіслати» is off.
+     Below 380 px Скасувати and Надіслати show only their icon (the name stays in aria-label and title). */
+  function barBtn(cls, label, icon){
+    var b = el("button", {"class":"btn" + (cls ? " " + cls : ""), type:"button", title:icon ? label : null, "aria-label":icon ? label : null},
+      [icon ? el("span", {"class":"ic", "aria-hidden":"true"}, icon) : null, el("span", {"class":"lb"}, label)]);
+    return b;
+  }
   function saveBar(st){
-    var b = {label:el("span"), st:el("span"), sum:el("div", {"class":"sb-sum num"}),
-      save:el("button", {"class":"btn primary", type:"button"}, "Зберегти"),
-      undo:el("button", {"class":"btn", type:"button"}, "Скасувати"),
-      note:el("span", {"class":"note"}), msg:el("p", {role:"status"})};
-    b.act = el("div", {"class":"sb-act"}, [b.save, b.undo, b.note]);
-    b.node = el("div", {"class":"card savebar"}, [
-      el("div", {"class":"sb-top"}, [el("div", {"class":"sb-info"}, [b.label, b.st]), b.sum]), b.act, b.msg]);
+    var b = {lab:el("div", {"class":"sb-lab"}), sum:el("span", {"class":"sb-sum num"}), st:el("span"), live:el("span", {"class":"sr", role:"status"}),
+      save:barBtn("primary", "Зберегти"), undo:barBtn("icn", "Скасувати", "↺"), share:barBtn("icn", "Надіслати", "↗")};
+    b.node = el("div", {"class":"savebar", role:"region", "aria-label":"Підсумок місяця"}, el("div", {"class":"wrap sb-in"}, [
+      el("div", {"class":"sb-info"}, [b.lab, el("div", {"class":"sb-tot"}, [b.sum, b.st]), b.live]),
+      el("div", {"class":"sb-act"}, [b.save, b.undo, b.share])]));
+    b.space = el("div", {"class":"sb-space", "aria-hidden":"true"});
+    b.lab.addEventListener("click", function(){if(b.lab.classList.contains("msg-err"))b.lab.classList.toggle("full");}); // a clipped error, in full
     b.save.addEventListener("click", function(){doSave(st);});
     b.undo.addEventListener("click", function(){
       if(!window.confirm("Скасувати незбережені зміни за " + monthName(st.m) + "?"))return;
       drafts.clear(st.kind, st.addr.id, st.m);flash[st.kind] = null;renderEntry();
     });
-    b.update = function(ch){
-      var n = ch.keys.length, f = flash[st.kind];
+    /* c: CALC.calcMonth of the month with the typed values; ch: ENTRY.changes; why: the reason «Надіслати» is off, or null */
+    b.update = function(c, ch, why){
+      var n = ch.keys.length, f = flash[st.kind], text, cls = "";
       if(f && (f.addr !== st.addr.id || f.m !== st.m))f = null; // a message belongs to the month it was saved for
       b.save.disabled = saving || !n;
-      b.save.textContent = saving ? "Зберігаю…" : "Зберегти";
       b.undo.hidden = saving || !n;
-      b.note.textContent = n ? "Незбережених полів: " + n + " (чернетка в цьому браузері)" : "Змін немає";
-      b.msg.textContent = f ? f.text : "";
-      b.msg.className = f ? (f.err ? "msg-err" : "msg-ok") : "";
-      b.msg.hidden = !f;
+      b.share.disabled = saving || !!why;
+      b.share.title = why || "Надіслати: картинка або посилання для перегляду";
+      if(saving)text = "Зберігаю…";
+      else if(f){text = f.text;cls = f.err ? " msg-err" : " msg-ok";}
+      else if(n)text = "Не збережено: " + plural(n, "поле", "поля", "полів");
+      else if(why)text = why;
+      else text = "Разом за " + monthName(st.m);
+      b.lab.textContent = text;b.lab.title = text;b.lab.className = "sb-lab" + cls;
+      var live = saving ? text : f ? f.text : "";
+      if(b.live.textContent !== live)b.live.textContent = live;
+      b.sum.textContent = "";
+      if(c.total !== null)b.sum.appendChild(document.createTextNode(CALC.money(c.total) + " "));
+      b.sum.appendChild(c.total !== null ? el("span", {"class":"u"}, "грн") : document.createTextNode("—"));
+      b.st.textContent = "";
+      b.st.appendChild(c.status === CALC.STATUS.OK ? el("span", {"class":"st st-ok", title:c.status, "aria-label":c.status}, "✓") : status(c.status));
     };
     return b;
   }
@@ -1997,11 +2208,9 @@ var SHARE = (/*SHARE*/function(CALC){
     var reasons = el("div", {"class":"card"});
     box.appendChild(reasons);
     var bar = saveBar(st);
-    box.appendChild(bar.node);
+    box.appendChild(bar.node);box.appendChild(bar.space);
     /* «Надіслати»: only a saved, complete month without errors; otherwise disabled with the reason */
-    var shareBtn = el("button", {"class":"btn", type:"button"}, "Надіслати");
-    shareBtn.addEventListener("click", function(){openShare(addr, m);});
-    bar.act.insertBefore(shareBtn, bar.note);
+    bar.share.addEventListener("click", function(){openShare(addr, m);});
 
     function keyOf(sv, issue){
       var k = sv.type === "meter" ? (issue.reg ? ENTRY.key("r", sv.id, issue.reg) : null) : sv.type === "manual" ? ENTRY.key("man", sv.id) : null;
@@ -2042,121 +2251,310 @@ var SHARE = (/*SHARE*/function(CALC){
           var sv = c.services.filter(function(v){return v.id === x.service;})[0];
           return el("li", {"class":"lv-" + x.level}, (sv ? sv.name + ": " : "") + x.msg);
         }))]));
-      bar.label.textContent = "Разом за " + monthName(m);
-      bar.st.textContent = "";bar.st.appendChild(status(c.status));
-      bar.sum.textContent = c.total !== null ? CALC.money(c.total) + " грн" : "—";
-      bar.update(ch);
-      var whyNot = ch.keys.length ? "Надіслати можна після збереження змін." : SHARE.reason(addr, m);
-      shareBtn.disabled = saving || !!whyNot;
-      shareBtn.title = whyNot || "Картинка або посилання для перегляду";
-      if(whyNot && !ch.keys.length && !saving)bar.note.textContent = whyNot;
+      bar.update(c, ch, ch.keys.length ? "Надіслати можна після збереження змін." : SHARE.reason(addr, m));
     };
     st.update();
   }
 
-  function renderRecon(addr){
-    var box = $("reconBody");box.textContent = "";
-    if(!addr)return;
-    var months = monthList(addr);
-    if(!months.length){box.appendChild(el("div", {"class":"card muted"}, "Для цієї адреси ще немає жодного місяця. Спершу внесіть показники на вкладці «Місяць»."));return;}
-    if(months.indexOf(ui.month) < 0)ui.month = months[months.length - 1];
-    var m = ui.month;
-    box.appendChild(monthNav(addr, months));
-    var flds = ENTRY.fields(addr, m, "recon");
-    if(!flds.length){box.appendChild(el("div", {"class":"card muted"}, "Цього місяця не діє жодна послуга."));return;}
-    if(drafts.months(addr.id, "month").indexOf(m) >= 0)
-      box.appendChild(el("div", {"class":"banner"}, "За цей місяць є незбережені показники на вкладці «Місяць». Розрахунок нижче — без них."));
-
-    var st = formState("recon", addr, m), rowN = {};
-    var rows = [el("div", {"class":"rc rc-head"}, [el("div", null, "Послуга"), el("div", {"class":"c"}, "Розрахунок"), el("div", {"class":"c"}, "Рахунок"), el("div", {"class":"c"}, "Різниця")])];
-    flds.forEach(function(f){
-      var name = f.svc ? (f.svc.name || f.svc.id) : f.s;
-      var x = rowN[f.s] = {f:f, calc:el("span"), diff:el("span"), msg:el("div", {"class":"fmsg", id:uid()})};
-      x.inp = numInput(st, f, name + ": рахунок від власника, грн");
-      x.inp.setAttribute("aria-describedby", x.msg.id);
-      rows.push(el("div", {"class":"rc"}, [
-        el("div", {"class":"nm"}, name + (f.svc && CALC.isActive(f.svc, m) ? "" : " (цього місяця не рахується)")),
-        el("div", {"class":"c"}, [el("span", {"class":"cap"}, "Розрахунок"), x.calc]),
-        el("label", {"class":"c"}, [el("span", {"class":"cap"}, "Рахунок"), x.inp]),
-        el("div", {"class":"c"}, [el("span", {"class":"cap"}, "Різниця"), x.diff]), x.msg]));
+  /* ---- Історія: charts «Суми» and «Споживання», then years (newest first) with their months ----
+     Everything comes from HISTORY.build (sums count complete months only). Charts are plain SVG drawn at the card's width,
+     so they are drawn only while the tab is visible, and again when the width changes. */
+  var hist = {all:false, svc:{}, open:{}, draw:null, host:null, w:0};
+  var MON3 = ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"];
+  function kCls(slot){return "k" + (slot >= 0 && slot < 8 ? slot : 8);} // slots past the 8th share the grey «Інші»
+  function monthsOfN(n){return n % 10 === 1 && n % 100 !== 11 ? "місяця" : "місяців";}
+  function ofMonths(filled, count){return filled + " з " + count + " " + monthsOfN(count);}
+  function drawHistory(){if(hist.draw && !$("scr-history").hidden)safe($("historyBody"), hist.draw);}
+  var resizeFrame = 0;
+  window.addEventListener("resize", function(){
+    if(resizeFrame)return;
+    resizeFrame = window.requestAnimationFrame(function(){
+      resizeFrame = 0;
+      if(hist.host && hist.host.clientWidth !== hist.w)drawHistory();
     });
-    var tot = {calc:el("span"), bill:el("span"), diff:el("span")};
-    rows.push(el("div", {"class":"rc tot"}, [el("div", {"class":"nm"}, "Разом"),
-      el("div", {"class":"c"}, [el("span", {"class":"cap"}, "Розрахунок"), tot.calc]),
-      el("div", {"class":"c"}, [el("span", {"class":"cap"}, "Рахунок"), tot.bill]),
-      el("div", {"class":"c"}, [el("span", {"class":"cap"}, "Різниця"), tot.diff])]));
-    box.appendChild(el("div", {"class":"card"}, rows));
-    var info = el("p", {"class":"note"});
-    box.appendChild(info);
-    var bar = saveBar(st);
-    box.appendChild(bar.node);
-
-    function diffNode(node, d){
-      node.textContent = signed(d);
-      node.className = "num" + (d === null ? "" : d > 0 ? " d-pos" : d === 0 ? " d-zero" : "");
-    }
-    st.update = function(){
-      var ch = ENTRY.changes(addr, m, st.vals), pv = ENTRY.preview(addr, m, ch);
-      var r = CALC.reconcile(pv, m), c = CALC.calcMonth(pv, m), svSt = {};
-      c.services.forEach(function(s){svSt[s.id] = s.status;});
-      r.rows.forEach(function(row){
-        var x = rowN[row.id];
-        if(!x)return;
-        x.calc.textContent = "";
-        x.calc.appendChild(row.calc !== null ? el("span", {"class":"num"}, CALC.money(row.calc)) : status(svSt[row.id] || CALC.STATUS.MISSING));
-        diffNode(x.diff, row.diff);
-      });
-      Object.keys(rowN).forEach(function(id){
-        var x = rowN[id], k = x.f.k;
-        if(!r.rows.some(function(row){return row.id === id;}))diffNode(x.diff, null); // bill emptied for an inactive service
-        if(ch.errors[k])setMsg(x.inp, x.msg, "error", ch.errors[k]);else setMsg(x.inp, x.msg, null, "");
-        x.inp.classList.toggle("is-dirty", ch.keys.indexOf(k) >= 0 && !ch.errors[k]);
-      });
-      tot.calc.textContent = "";
-      tot.calc.appendChild(r.calcTotal !== null ? el("span", {"class":"num"}, CALC.money(r.calcTotal)) : status(r.status));
-      tot.bill.textContent = CALC.money(r.billTotal);tot.bill.className = "num";
-      diffNode(tot.diff, r.diff);
-      info.textContent = "Різниця = рахунок − розрахунок: «+» — власник просить більше, ніж пораховано, «−» — менше." +
-        (r.complete ? "" : " Не для всіх послуг є і рахунок, і розрахунок — загальна різниця лише за тими, де є обидва.");
-      bar.label.textContent = "Різниця за " + monthName(m);
-      bar.st.textContent = "";
-      bar.st.appendChild(el("span", {"class":"st " + (r.complete ? "st-ok" : "st-missing")}, r.complete ? "усе внесено" : "не все внесено"));
-      bar.sum.textContent = r.diff !== null ? signed(r.diff) + " грн" : "—";
-      bar.sum.className = "sb-sum num" + (r.diff > 0 ? " d-pos" : r.diff === 0 ? " d-zero" : "");
-      bar.update(ch);
-    };
-    st.update();
-  }
+  });
 
   function renderHistory(addr){
-    var box = $("historyBody");box.textContent = "";
+    var box = $("historyBody");box.textContent = "";hist.draw = null;hist.host = null;
     if(!addr)return;
-    var months = CALC.monthsOf(addr);
-    if(!months.length){box.appendChild(el("div", {"class":"card muted"}, "Для цієї адреси ще немає показників."));return;}
-    var years = {}, order = [];
-    months.forEach(function(m){
-      var y = m.slice(0, 4);
-      if(!years[y]){years[y] = [];order.push(y);}
-      years[y].push(CALC.calcMonth(addr, m));
+    var h = HISTORY.build(addr);
+    if(!h.months.length){box.appendChild(el("div", {"class":"card muted"}, "Для цієї адреси ще немає показників."));return;}
+    var meta = {};
+    h.services.forEach(function(s){meta[s.id] = s;});
+    var charts = el("div", {"class":"stack"});
+    box.appendChild(charts);
+    h.years.slice().reverse().forEach(function(Y){box.appendChild(yearCard(addr, Y, meta));});
+    hist.host = charts;
+    hist.draw = function(){drawCharts(charts, addr, h, meta);};
+    drawHistory();
+  }
+
+  /* one breakdown row: «● Газ · 45 м³ · 1 234,00», registers below when there are several */
+  function bdRow(x, meta){
+    var s = meta[x.id], unit = x.unit ? " " + x.unit : "";
+    var regs = x.regs && x.regs.length > 1 ? x.regs.map(function(r){return r.name + " " + fmt(r.cons);}).join(" · ") + unit : null;
+    return el("div", {"class":"bd-r"}, [
+      el("div", {"class":"nm"}, [el("span", {"class":"sw " + kCls(s ? s.slot : -1), "aria-hidden":"true"}), el("span", null, x.name)]),
+      el("div", {"class":"cs num"}, x.cons !== null ? fmt(x.cons) + unit : ""),
+      el("div", {"class":"am num"}, x.amount !== null ? CALC.money(x.amount) : status(x.status)),
+      regs ? el("div", {"class":"rg num"}, regs) : null]);
+  }
+
+  function yearCard(addr, Y, meta){
+    var note = "Заповнено " + ofMonths(Y.filled, Y.count) + (Y.complete ? "" : ". Неповні місяці й місяці з помилками не входять у суму.");
+    var kids = [el("div", {"class":"yh"}, [el("h2", null, Y.year), el("div", {"class":"yt num"}, CALC.money(Y.total) + " грн")]),
+      el("p", {"class":"note"}, note)];
+    if(Y.services.length)kids.push(el("div", {"class":"bd", role:"list", "aria-label":"Послуги за " + Y.year + " рік"}, Y.services.map(function(x){
+      var r = bdRow({id:x.id, name:x.name, unit:x.unit, cons:x.cons, regs:x.regs, amount:x.amount}, meta);
+      r.setAttribute("role", "listitem");
+      return r;
+    })));
+    kids.push(el("div", {"class":"mrows"}, Y.months.slice().reverse().map(function(mo){return monthRow(addr, mo, meta);})));
+    return el("section", {"class":"card", "aria-label":"Рік " + Y.year}, kids);
+  }
+
+  function monthRow(addr, mo, meta){
+    var key = addr.id + "|" + mo.m, id = uid(), open = !!hist.open[key];
+    var b = el("button", {"class":"mbtn", type:"button", "aria-expanded":String(open), "aria-controls":id}, [
+      el("span", {"class":"mn"}, [monthName(mo.m), mo.status !== CALC.STATUS.OK ? status(mo.status) : null,
+        mo.warn ? el("span", {"class":"lv-warning", title:"Є попередження", "aria-label":"Є попередження"}, "⚠") : null]),
+      el("span", {"class":"mt num"}, mo.total !== null ? CALC.money(mo.total) : "—")]);
+    var link = el("a", {href:"#month"}, "Відкрити місяць ›");
+    link.addEventListener("click", function(){ui.month = mo.m;renderEntry();});
+    var panel = el("div", {"class":"mpanel", id:id}, [
+      el("div", {"class":"bd"}, mo.services.map(function(x){return bdRow(x, meta);})),
+      mo.total === null ? el("p", {"class":"note"}, "Місяць не входить у суми за рік і в графіки.") : null,
+      el("div", {"class":"row small"}, link)]);
+    panel.hidden = !open;
+    b.addEventListener("click", function(){
+      open = !open;hist.open[key] = open;panel.hidden = !open;b.setAttribute("aria-expanded", String(open));
     });
-    var body = [];
-    order.forEach(function(y){
-      var list = years[y], filled = list.filter(function(c){return c.total !== null;});
-      list.forEach(function(c){
-        var link = el("a", {href:"#month"}, monthName(c.m));
-        link.addEventListener("click", function(){ui.month = c.m;renderEntry();});
-        var warn = c.issues.some(function(x){return x.level === "warning";});
-        body.push(el("tr", null, [el("td", null, link), el("td", {"class":"num"}, CALC.money(c.total)),
-          el("td", null, [status(c.status), warn ? el("span", {"class":"lv-warning", title:"Є попередження"}, " ⚠") : null])]));
+    return el("div", {"class":"mrow"}, [b, panel]);
+  }
+
+  function drawCharts(host, addr, h, meta){
+    host.textContent = "";hist.w = host.clientWidth;
+    var shown = hist.all ? h.months : h.months.slice(-12);
+    if(h.months.length > 12){
+      var seg = el("div", {"class":"seg2", role:"group", "aria-label":"Період графіків"});
+      [[false, "12 місяців"], [true, "Усі (" + h.months.length + ")"]].forEach(function(o){
+        var b = el("button", {type:"button", "aria-pressed":String(hist.all === o[0])}, o[1]);
+        b.addEventListener("click", function(){if(hist.all !== o[0]){hist.all = o[0];drawHistory();}});
+        seg.appendChild(b);
       });
-      body.push(el("tr", {"class":"yr"}, [el("td", null, "Разом за " + y),
-        el("td", {"class":"num"}, CALC.money(filled.reduce(function(a, c){return a + c.total;}, 0))),
-        el("td", {"class":"small"}, "заповнено " + filled.length + " з " + list.length)]));
+      host.appendChild(el("div", {"class":"row"}, seg));
+    }
+    var amountCard = el("section", {"class":"card", "aria-labelledby":uid()});
+    host.appendChild(amountCard);
+    amountsChart(amountCard, h, shown, meta);
+    var meters = HISTORY.meterServices(h);
+    if(meters.length){
+      var consCard = el("section", {"class":"card"});
+      host.appendChild(consCard);
+      consChart(consCard, addr, h, shown, meters);
+    }
+  }
+
+  function glyphNote(bars){
+    var miss = bars.some(function(b){return b.active && !b.segs && b.status === CALC.STATUS.MISSING;});
+    var err = bars.some(function(b){return b.active && !b.segs && b.status === CALC.STATUS.ERROR;});
+    if(!miss && !err)return null;
+    return el("p", {"class":"note ch-note"}, (miss ? "? — не заповнено" : "") + (miss && err ? ", " : "") + (err ? "! — помилка" : "") +
+      ": такі місяці не входять у графік і суми.");
+  }
+  function legend(items){
+    var seen = {};
+    return el("ul", {"class":"legend"}, items.filter(function(x){
+      if(seen[x.k])return false;seen[x.k] = true;return true;
+    }).map(function(x){return el("li", null, [el("span", {"class":"sw " + x.k, "aria-hidden":"true"}), x.k === "k8" ? "Інші" : x.name]);}));
+  }
+
+  function amountsChart(card, h, shown, meta){
+    var used = h.services.filter(function(s){
+      return shown.some(function(mo){return mo.total !== null && mo.services.some(function(x){return x.id === s.id && x.amount > 0;});});
     });
-    box.appendChild(el("div", {"class":"card"}, el("table", {"class":"tbl"}, [
-      el("thead", null, el("tr", null, [el("th", {scope:"col"}, "Місяць"), el("th", {scope:"col"}, "Сума, грн"), el("th", {scope:"col"}, "Статус")])),
-      el("tbody", null, body)
-    ])));
+    var hid = card.getAttribute("aria-labelledby");
+    card.appendChild(el("div", {"class":"ch-h"}, [el("h2", {id:hid}, "Суми"), el("span", {"class":"note"}, "грн за місяць")]));
+    var bars = shown.map(function(mo){
+      var b = {m:mo.m, status:mo.status, active:true, segs:null, valueText:mo.status};
+      if(mo.total === null)return b;
+      b.valueText = CALC.money(mo.total) + " грн";
+      b.segs = used.map(function(s){
+        var x = mo.services.filter(function(v){return v.id === s.id;})[0];
+        return x ? {k:kCls(s.slot), v:Math.max(x.amount, 0) / 100, name:s.name, text:CALC.money(x.amount)} : null;
+      }).filter(Boolean);
+      return b;
+    });
+    if(used.length > 1)card.appendChild(legend(used.map(function(s){return {k:kCls(s.slot), name:s.name};})));
+    card.appendChild(chart({bars:bars, unit:"грн", label:"Суми по місяцях, грн", tick:tickText}, card));
+    var gn = glyphNote(bars);
+    if(gn)card.appendChild(gn);
+  }
+
+  function consChart(card, addr, h, shown, meters){
+    var sid = hist.svc[addr.id];
+    if(!meters.some(function(s){return s.id === sid;}))sid = meters[0].id;
+    var s = meters.filter(function(x){return x.id === sid;})[0], unit = s.unit || "";
+    var hid = uid();
+    card.setAttribute("aria-labelledby", hid);
+    card.appendChild(el("div", {"class":"ch-h"}, [el("h2", {id:hid}, "Споживання"), unit ? el("span", {"class":"note"}, unit + " за місяць") : null]));
+    if(meters.length > 1){
+      var chips = el("div", {"class":"chips", role:"group", "aria-label":"Послуга"});
+      meters.forEach(function(x){
+        var b = el("button", {"class":"chip", type:"button", "aria-pressed":String(x.id === sid)}, x.name);
+        b.addEventListener("click", function(){if(hist.svc[addr.id] !== x.id){hist.svc[addr.id] = x.id;drawHistory();}});
+        chips.appendChild(b);
+      });
+      card.appendChild(chips);
+    }
+    var pts = HISTORY.consumption(h, sid, shown), u = unit ? " " + unit : "";
+    var regs = s.regs.filter(function(r){return pts.some(function(p){return p.ok && p.regs[r.id] !== undefined;});});
+    var bars = pts.map(function(p){
+      var b = {m:p.m, status:p.status, active:p.active, segs:null, valueText:p.active ? p.status : "послуга не діяла"};
+      if(!p.ok)return b;
+      b.valueText = fmt(String(p.cons)) + u;
+      b.segs = regs.filter(function(r){return p.regs[r.id] !== undefined;}).map(function(r){
+        return {k:kCls(r.slot), v:p.regs[r.id], name:r.name, text:fmt(String(p.regs[r.id])) + u};
+      });
+      if(regs.length < 2)b.segs.forEach(function(x){x.name = null;}); // one register: the total says it all
+      return b;
+    });
+    if(regs.length > 1)card.appendChild(legend(regs.map(function(r){return {k:kCls(r.slot), name:r.name};})));
+    card.appendChild(chart({bars:bars, unit:unit, label:"Споживання «" + s.name + "» по місяцях" + (unit ? ", " + unit : ""), tick:tickText}, card));
+    var gn = glyphNote(bars);
+    if(gn)card.appendChild(gn);
+  }
+
+  /* axis tick: 1 500 · 12 тис. · 2,5 */
+  function tickText(v){
+    if(v >= 10000)return fmt(String(Math.round(v / 100) / 10)) + " тис.";
+    return fmt(String(v));
+  }
+
+  var NS = "http://www.w3.org/2000/svg", measureCtx = null;
+  function svgEl(tag, attrs, kids){
+    var n = document.createElementNS(NS, tag);
+    if(attrs)Object.keys(attrs).forEach(function(k){if(attrs[k] !== null && attrs[k] !== undefined)n.setAttribute(k, attrs[k]);});
+    (Array.isArray(kids) ? kids : kids === undefined || kids === null ? [] : [kids]).forEach(function(c){
+      if(c !== null && c !== undefined)n.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
+    });
+    return n;
+  }
+  function textWidth(s){
+    if(!measureCtx){measureCtx = document.createElement("canvas").getContext("2d");}
+    if(!measureCtx)return String(s).length * 6.5;
+    measureCtx.font = "11px " + getComputedStyle(document.body).fontFamily;
+    return measureCtx.measureText(String(s)).width;
+  }
+  /* a bar segment with rounded top corners (the data end), square at the bottom */
+  function topRounded(x, y, w, hgt, r){
+    r = Math.max(0, Math.min(r, w / 2, hgt));
+    return "M" + x + "," + (y + hgt) + "V" + (y + r) + "Q" + x + "," + y + " " + (x + r) + "," + y + "H" + (x + w - r) +
+      "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) + "V" + (y + hgt) + "Z";
+  }
+
+  /* Stacked bars in plain SVG, one per month: segments with a 2px surface gap, rounded top, months below, value ticks on a fixed
+     axis at the left. Too many months for the width → the plot scrolls sideways and starts at the latest month.
+     Hover, tap or keyboard focus (←/→, Home/End; Esc closes) shows a month's breakdown; each month also has an aria-label with it.
+     o: {bars:[{m, status, active, segs:[{k, v, name, text}] | null, valueText}], unit, label, tick(v)} */
+  var activeChart = null;
+  document.addEventListener("pointerdown", function(e){if(activeChart && !activeChart.node.contains(e.target))activeChart.hide();});
+  function chart(o, card){
+    var width = Math.max(240, card.clientWidth - 34), H = width < 520 ? 200 : 240, top = 26, bottom = 34, plotH = H - top - bottom;
+    var max = 0;
+    o.bars.forEach(function(b){if(b.segs)max = Math.max(max, b.segs.reduce(function(a, x){return a + x.v;}, 0));});
+    var tk = HISTORY.ticks(max, H < 200 ? 3 : 4), ymax = tk[tk.length - 1];
+    var axisW = Math.ceil(Math.max(textWidth(o.unit), Math.max.apply(null, tk.map(function(t){return textWidth(o.tick(t));})))) + 8;
+    var n = o.bars.length, avail = width - axisW, band = Math.max(avail / n, 18), plotW = Math.max(avail, band * n);
+    band = plotW / n;
+    var bw = Math.min(24, Math.max(6, Math.round(band * 0.62)));
+    function y(v){return top + plotH - v / ymax * plotH;}
+
+    var axis = svgEl("svg", {"class":"ch-axis", width:axisW, height:H, "aria-hidden":"true"},
+      [svgEl("text", {x:axisW - 6, y:10, "text-anchor":"end"}, o.unit)].concat(tk.map(function(t){
+        return svgEl("text", {x:axisW - 6, y:Math.round(y(t)) + 4, "text-anchor":"end"}, o.tick(t));
+      })));
+    var plot = svgEl("svg", {width:Math.ceil(plotW), height:H}, svgEl("title", null, o.label));
+    tk.forEach(function(t, i){plot.appendChild(svgEl("line", {"class":i ? "grid" : "base", x1:0, x2:plotW, y1:Math.round(y(t)) + 0.5, y2:Math.round(y(t)) + 0.5}));});
+    var labelEvery = Math.max(1, Math.ceil(28 / band)), firstJan = -1;
+    o.bars.forEach(function(b, i){if(firstJan < 0 && b.m.slice(5) === "01")firstJan = i;});
+    var barNodes = [], hits = [];
+    o.bars.forEach(function(b, i){
+      var cx = i * band + band / 2, x = Math.round(cx - bw / 2), g = svgEl("g", {"class":"bar"});
+      if(b.segs){
+        var cum = 0, segs = b.segs.filter(function(s){return s.v > 0;});
+        segs.forEach(function(s, j){
+          var y0 = y(cum), y1 = y(cum + s.v), hh = y0 - y1 - (j ? 2 : 0);
+          cum += s.v;
+          if(hh < 1)hh = 1;
+          g.appendChild(j === segs.length - 1 ? svgEl("path", {"class":s.k, d:topRounded(x, y1, bw, hh, 4)})
+            : svgEl("rect", {"class":s.k, x:x, y:y1, width:bw, height:hh}));
+        });
+      }else if(b.active){
+        var err = b.status === CALC.STATUS.ERROR;
+        g.appendChild(svgEl("text", {"class":err ? "gl-error" : "gl-missing", x:cx, y:top + plotH - 4, "text-anchor":"middle"}, err ? "!" : "?"));
+      }
+      plot.appendChild(g);barNodes.push(g);
+      var mo = parseInt(b.m.slice(5), 10);
+      if((n - 1 - i) % labelEvery === 0)plot.appendChild(svgEl("text", {x:cx, y:top + plotH + 14, "text-anchor":"middle"}, MON3[mo - 1]));
+      if(mo === 1 || (i === 0 && (firstJan < 0 || firstJan * band > 40)))
+        plot.appendChild(svgEl("text", {"class":"yr", x:Math.min(Math.max(cx, 14), plotW - 14), y:top + plotH + 28, "text-anchor":"middle"}, b.m.slice(0, 4)));
+    });
+    o.bars.forEach(function(b, i){
+      var aria = monthName(b.m) + ": " + b.valueText + (b.segs && b.segs.length > 1 ? "; " + b.segs.map(function(s){return s.name + " " + s.text;}).join("; ") : "");
+      var r = svgEl("rect", {"class":"hit", x:i * band, y:0, width:band, height:H, tabindex:i === n - 1 ? 0 : -1, role:"img", "aria-label":aria});
+      plot.appendChild(r);hits.push(r);
+    });
+
+    var scroll = el("div", {"class":"ch-scroll"}, plot), tip = el("div", {"class":"tip", "aria-hidden":"true"});
+    tip.hidden = true;
+    var node = el("div", {"class":"chart", role:"group", "aria-label":o.label + ". Стрілки ← → перемикають місяці."}, [axis, scroll, tip]);
+    var cur = -1, me = {node:node, hide:hide};
+    function hide(){
+      cur = -1;tip.hidden = true;node.classList.remove("has-act");
+      barNodes.forEach(function(g){g.classList.remove("act");});
+      if(activeChart === me)activeChart = null;
+    }
+    function show(i){
+      if(activeChart && activeChart !== me)activeChart.hide();
+      activeChart = me;cur = i;
+      var b = o.bars[i];
+      node.classList.add("has-act");
+      barNodes.forEach(function(g, j){g.classList.toggle("act", j === i);});
+      tip.textContent = "";
+      tip.appendChild(el("div", {"class":"t"}, monthName(b.m)));
+      tip.appendChild(el("div", {"class":"v num"}, b.valueText));
+      if(b.segs && b.segs.some(function(s){return s.name;}))tip.appendChild(el("ul", null, b.segs.slice().reverse().map(function(s){
+        return el("li", null, [el("span", {"class":"lk " + s.k}), el("b", {"class":"num"}, s.text), el("span", {"class":"n"}, s.name)]);
+      })));
+      if(b.active && !b.segs)tip.appendChild(el("div", {"class":"t"}, "Не входить у суми"));
+      tip.hidden = false;
+      var cx = axisW + i * band + band / 2 - scroll.scrollLeft, W = node.clientWidth, tw = tip.offsetWidth;
+      var left = cx > W / 2 ? cx - bw / 2 - 8 - tw : cx + bw / 2 + 8;
+      tip.style.left = Math.max(0, Math.min(W - tw, left)) + "px";
+    }
+    hits.forEach(function(r, i){
+      r.addEventListener("pointerenter", function(e){if(e.pointerType === "mouse")show(i);});
+      r.addEventListener("click", function(){if(cur === i && document.activeElement !== r)hide();else show(i);});
+      r.addEventListener("focus", function(){show(i);});
+      r.addEventListener("keydown", function(e){
+        var to = e.key === "ArrowLeft" ? i - 1 : e.key === "ArrowRight" ? i + 1 : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : null;
+        if(e.key === "Escape"){hide();return;}
+        if(to === null || to < 0 || to >= n)return;
+        e.preventDefault();
+        hits.forEach(function(x, j){x.setAttribute("tabindex", j === to ? 0 : -1);});
+        var bx = to * band;
+        if(bx < scroll.scrollLeft)scroll.scrollLeft = bx;
+        else if(bx + band > scroll.scrollLeft + scroll.clientWidth)scroll.scrollLeft = bx + band - scroll.clientWidth;
+        hits[to].focus();
+      });
+    });
+    node.addEventListener("pointerleave", function(e){if(e.pointerType === "mouse" && node.contains(document.activeElement) === false)hide();});
+    node.addEventListener("focusout", function(e){if(!node.contains(e.relatedTarget))hide();});
+    scroll.addEventListener("scroll", function(){if(cur >= 0)hide();});
+    /* start at the latest month once the plot is in the page */
+    window.requestAnimationFrame(function(){scroll.scrollLeft = scroll.scrollWidth;});
+    return node;
   }
 
   /* ---- Налаштування: addresses, services, meters, tariffs, meter replacement ----
@@ -2329,7 +2727,7 @@ var SHARE = (/*SHARE*/function(CALC){
       });
       box.appendChild(card("Послуги · " + nameOf(cur), [
         srows.length ? el("div", {"class":"lst"}, srows) : note("Для цієї адреси ще немає послуг."),
-        note("Адресу вибирають угорі сторінки. Порядок тут — порядок на вкладках «Місяць» і «Звірка»."),
+        note("Адресу вибирають угорі сторінки. Порядок тут — порядок на вкладках «Місяць» та «Історія»."),
         el("div", {"class":"row"}, button("+ Нова послуга", "", function(){svGo({view:"svcNew", addr:cur.id});}))]));
     },
 
@@ -2907,7 +3305,7 @@ var SHARE = (/*SHARE*/function(CALC){
 
   /* Unsaved changes survive a reload as drafts, but still ask before leaving. */
   window.addEventListener("beforeunload", function(e){
-    if(!store || !drafts || (!saving && !drafts.list().length))return;
+    if(!store || !drafts || (!saving && !monthDrafts()))return;
     e.preventDefault();e.returnValue = "";
   });
 
