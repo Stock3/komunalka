@@ -1,6 +1,7 @@
 /* Tests for the SETTINGS block of index.html: every settings mutator (add, rename, reorder, disable, re-enable, delete),
    blocked deletes when months[] references the item, type change blocked by data, the tariff before/after diff,
-   meter replacement with and without oldEnd, and validate() on every result. Run: node tests/settings.test.js
+   meter replacement with and without oldEnd, first-run stage(), copying services between addresses, and validate() on every result.
+   Run: node tests/settings.test.js
    All fixtures are synthetic: round numbers, fake ids, no real addresses, readings, amounts or accounts. */
 "use strict";
 var vm = require("vm");
@@ -398,6 +399,149 @@ test("messages, usage and reference spans", function(){
   deq(S.usage(a, "new"), ["2024-03"]);deq(S.usage(a, "tv"), []);
   deq(S.usage(a, "el", "day"), ["2024-01", "2024-02", "2024-03"]);
   eq(S.span(["2024-03"]), "1 міс. (2024-03)");
+});
+
+/* ---- first run ---- */
+test("stage: no address -> address; no services -> services; no month data -> month; then null", function(){
+  eq(S.stage({v:1, addresses:[]}), "address");
+  eq(S.stage(DATA.empty()), "address");
+  eq(S.stage({v:1}), "address");eq(S.stage(null), "address");
+  var d = DATA.empty(), id = S.addAddress(d, "Тестова адреса");
+  eq(S.stage(d, id), "services");eq(S.stage(d), "services"); // no id: the first address
+  S.addService(d, id, {name:"Оренда", type:"fixed", from:"2026-12", price:"1000"});
+  eq(S.stage(d, id), "month");
+  valid(d);
+  d.addresses[0].months.push({m:"2026-12"});
+  eq(S.stage(d, id), "month", "a month with no values is not data yet");
+  d.addresses[0].months[0].man = {};
+  eq(S.stage(d, id), null);
+  var f = fixture();
+  eq(S.stage(f, "a1"), null);eq(S.stage(f, "a2"), "services");eq(S.stage(f, "nope"), null); // unknown id: the first address
+});
+
+/* ---- copying services from another address ---- */
+/* the fixture's first address with a tariff history, a switched-off service and meter, a meter replacement and an optional service */
+function copyFixture(){
+  var d = fixture(), a = A(d);
+  svc(d, "el").tariffs.push({from:"2025-06", price:{day:5, night:"2,5"}});
+  svc(d, "w").regs.push({id:"hot", name:"Гаряча", from:"2024-01", to:"2025-01", starts:[{from:"2024-01", start:5}]});
+  svc(d, "w").regs[0].starts.push({from:"2024-06", start:0, oldEnd:15});
+  svc(d, "w").tariffs.push({from:"2026-01", price:35});
+  svc(d, "tv").to = "2025-01";
+  a.services.push({id:"opt", name:"Домофон", type:"manual", optional:true, acc:"TEST-000", from:"2024-01", secret:"невідоме поле послуги"});
+  valid(d);
+  return d;
+}
+var STARTS = {el:{day:"1000", night:"500,5"}, w:{cold:20}};
+test("copy: types, units, order, tariffs, optional and meters; no months, no acc, no replacements", function(){
+  var d = copyFixture(), src = clone(A(d));
+  var r = S.copyServices(d, "a1", "a2", {from:"2026-12", starts:STARTS});
+  var b = A(d, "a2");
+  deq(r, {ids:["rent", "el", "w", "net", "new", "opt"], skipped:[]});
+  deq(ids(b.services), ["rent", "el", "w", "net", "new", "opt"], "same order, without the switched-off «Телебачення»");
+  deq(b.months, [], "months are never copied");
+  b.services.forEach(function(s){ok(!("acc" in s), "acc cleared: " + s.id);ok(!("secret" in s), "unknown fields are not copied: " + s.id);});
+  deq(svc(d, "rent", "a2"), {id:"rent", name:"Оренда", type:"fixed", from:"2026-12", tariffs:[{from:"2026-12", price:1000}]});
+  deq(svc(d, "el", "a2"), {id:"el", name:"Світло", type:"meter", unit:"кВт·год", from:"2026-12",
+    tariffs:[{from:"2026-12", price:{day:5, night:"2,5"}}], // the tariff in force at the start, moved to it
+    regs:[{id:"day", name:"День", from:"2026-12", starts:[{from:"2026-12", start:1000}]},
+      {id:"night", name:"Ніч", from:"2026-12", starts:[{from:"2026-12", start:500.5}]}]});
+  deq(svc(d, "w", "a2"), {id:"w", name:"Вода", type:"meter", unit:"м³", from:"2026-12", tariffs:[{from:"2026-12", price:35}],
+    regs:[{id:"cold", name:"Холодна", from:"2026-12", starts:[{from:"2026-12", start:20}]}]}, "the switched-off «Гаряча» and the old replacement stay behind");
+  deq(svc(d, "net", "a2"), {id:"net", name:"Інтернет", type:"manual", from:"2026-12"});
+  deq(svc(d, "opt", "a2"), {id:"opt", name:"Домофон", type:"manual", optional:true, from:"2026-12"});
+  deq(A(d), src, "the source address is untouched");
+  valid(d);
+  /* the new address computes from its own starting readings */
+  var c = CALC.calcMonth(b, "2026-12");
+  eq(c.status, CALC.STATUS.MISSING);
+  b.months.push({m:"2026-12", r:{el:{day:1010, night:"505,5"}, w:{cold:21}}, man:{net:100}});
+  eq(CALC.calcMonth(b, "2026-12").total, 100000 + 5000 + 1250 + 3500 + 10000 + 5000); // 1000 + 10×5 + 5×2,5 + 1×35 + 100 + 50
+});
+test("copy: an earlier start keeps the later tariffs; a service starting later keeps its own start", function(){
+  var d = copyFixture();
+  S.copyServices(d, "a1", "a2", {from:"2024-03", starts:{el:{day:1, night:2}, w:{cold:3, hot:4}}});
+  deq(svc(d, "el", "a2").tariffs, [{from:"2024-03", price:{day:4, night:2}}, {from:"2025-06", price:{day:5, night:"2,5"}}]);
+  deq(svc(d, "w", "a2").regs.map(function(r){return [r.id, r.from, r.to || null, r.starts];}),
+    [["cold", "2024-03", null, [{from:"2024-03", start:3}]], ["hot", "2024-03", "2025-01", [{from:"2024-03", start:4}]]]);
+  eq(svc(d, "tv", "a2").to, "2025-01", "still in force at the start: copied with its end");
+  eq(svc(d, "new", "a2").from, "2025-01");
+  deq(svc(d, "new", "a2").tariffs, [{from:"2025-01", price:50}]);
+  valid(d);
+});
+test("copy: a starting reading is required for every meter; numbers are checked", function(){
+  var d = copyFixture(), before = clone(d);
+  assert.throws(function(){S.copyServices(d, "a1", "a2", {from:"2026-12", starts:{el:{day:1}, w:{cold:1}}});}, /початковий показник для «Світло › Ніч»/);
+  d = clone(before);
+  assert.throws(function(){S.copyServices(d, "a1", "a2", {from:"2026-12", starts:{el:{day:1, night:1}}});}, /початковий показник для «Вода»/);
+  d = clone(before);
+  assert.throws(function(){S.copyServices(d, "a1", "a2", {from:"2026-12", starts:{el:{day:"abc", night:1}, w:{cold:1}}});}, /не число/);
+  d = clone(before);
+  assert.throws(function(){S.copyServices(d, "a1", "a2", {from:"2026-12", starts:{el:{day:-1, night:1}, w:{cold:1}}});}, /відʼємним/);
+  /* through plan(): an error, nothing changes */
+  var p = S.plan(before, function(x){return S.copyServices(x, "a1", "a2", {from:"2026-12"});}, TODAY);
+  eq(p.ok, false);ok(/початковий показник/.test(p.error), p.error);
+});
+test("copy: refused without a month, to the same address, from nothing; names already there are skipped", function(){
+  var d = copyFixture();
+  assert.throws(function(){S.copyServices(d, "a1", "a2", {from:"2026-13", starts:STARTS});}, /РРРР-ММ/);
+  assert.throws(function(){S.copyServices(d, "a1", "a1", {from:"2026-12", starts:STARTS});}, /іншу адресу/);
+  assert.throws(function(){S.copyServices(d, "a2", "a1", {from:"2026-12"});}, /не має послуг/);
+  assert.throws(function(){S.copyServices(d, "nope", "a2", {from:"2026-12"});}, /Адресу не знайдено/);
+  /* the target already has «Світло» and a service with id "rent": the first is skipped, the second gets a new id */
+  S.addService(d, "a2", {name:"світло", type:"fixed", from:"2026-12", price:1});
+  A(d, "a2").services[0].id = "rent";
+  var r = S.copyServices(d, "a1", "a2", {from:"2026-12", starts:{w:{cold:20}}});
+  deq(r.skipped, ["Світло"]);
+  eq(r.ids.indexOf("rent"), -1);
+  deq(A(d, "a2").services.map(function(s){return s.name;}), ["світло", "Оренда", "Вода", "Інтернет", "Нова", "Домофон"]);
+  var ids2 = ids(A(d, "a2").services);
+  eq(ids2.length, new Set(ids2).size, "ids stay unique");
+  valid(d);
+  assert.throws(function(){S.copyServices(d, "a1", "a2", {from:"2026-12", starts:STARTS});}, /уже є/);
+});
+test("copy: per-meter prices of meters left behind are dropped", function(){
+  var d = copyFixture();
+  svc(d, "el").regs[1].to = "2026-01"; // «Ніч» switched off
+  valid(d);
+  S.copyServices(d, "a1", "a2", {from:"2026-12", starts:{el:{day:1}, w:{cold:1}}});
+  deq(svc(d, "el", "a2").tariffs, [{from:"2026-12", price:{day:5}}]);
+  deq(ids(svc(d, "el", "a2").regs), ["day"]);
+  valid(d);
+});
+test("copy: copyPlan and copySources tell the form what to ask", function(){
+  var d = copyFixture();
+  deq(S.copySources(d, "a2").map(function(a){return a.id;}), ["a1"]);
+  deq(S.copySources(d, "a1"), [], "«Друга адреса» has no services");
+  deq(S.copySources(d, null).map(function(a){return a.id;}), ["a1"]);
+  var p = S.copyPlan(A(d), "2026-12");
+  deq(p.map(function(x){return [x.id, x.type, x.from, x.regs.map(function(r){return r.id;})];}),
+    [["rent", "fixed", "2026-12", []], ["el", "meter", "2026-12", ["day", "night"]], ["w", "meter", "2026-12", ["cold"]],
+     ["net", "manual", "2026-12", []], ["new", "fixed", "2026-12", []], ["opt", "manual", "2026-12", []]]);
+  eq(p[5].optional, true);eq(p[3].optional, false);
+  deq(p[1].tariff, {from:"2025-06", price:{day:5, night:"2,5"}});eq(p[3].tariff, null);
+  deq(S.copyPlan(A(d), "bad"), []);deq(S.copyPlan(null, "2026-12"), []);
+});
+test("copy: saved with save() and the guard, re-applied after a conflict, message", function(){
+  var srv = fake.server(copyFixture()), s = mkStore(srv), msg = S.message("Скопійовано послуги з «Тестова адреса»", A(copyFixture(), "a2"));
+  eq(msg, "Скопійовано послуги з «Тестова адреса» · Друга адреса");
+  return s.load().then(function(){
+    srv.edit(function(x){A(x, "a2").name = "Друга адреса (нова назва)";}); // changed on another device after our load
+    return s.save(S.guard(function(x){S.copyServices(x, "a1", "a2", {from:"2026-12", starts:STARTS});}), msg);
+  }).then(function(){
+    var x = srv.json();
+    eq(A(x, "a2").name, "Друга адреса (нова назва)");
+    deq(ids(A(x, "a2").services), ["rent", "el", "w", "net", "new", "opt"]);
+    eq(srv.log[srv.log.length - 1].body.message, msg);
+    valid(x);
+  });
+});
+test("copy: a new address and its copied services in one change", function(){
+  var d = copyFixture();
+  var p = S.plan(d, function(x){var id = S.addAddress(x, "Третя адреса");S.copyServices(x, "a1", id, {from:"2026-12", starts:STARTS});return id;}, TODAY);
+  eq(p.ok, true);eq(p.result, "a3");deq(p.impact, []);
+  deq(ids(A(p.data, "a3").services), ["rent", "el", "w", "net", "new", "opt"]);
+  eq(S.stage(p.data, "a3"), "month");
 });
 
 /* ---- block hygiene ---- */

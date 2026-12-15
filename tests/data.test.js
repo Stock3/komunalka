@@ -1,4 +1,5 @@
-/* Tests for the DATA block of index.html: base64/UTF-8, GitHub Contents API load/save with a mocked fetch, validate().
+/* Tests for the DATA block of index.html: base64/UTF-8, GitHub Contents API load/save with a mocked fetch, the empty start
+   (no data.json: nofile, create()), validate().
    Run: node tests/data.test.js
    All fixtures are synthetic: round numbers, fake ids, no real addresses, readings, accounts or tokens. */
 "use strict";
@@ -90,6 +91,79 @@ test("load: readable errors for 401, 403, 404, network, broken JSON", function()
     var srv = server(fixture());srv.text = "{не json";
     return rejects(mkStore(srv).load());
   }).then(function(e){eq(e.kind, "format");});
+});
+
+/* ---- empty start: a repo without data.json ---- */
+test("load: repo without data.json -> nofile (the token works); no repo or no access -> notfound", function(){
+  var srv = server();
+  return rejects(mkStore(srv).load()).then(function(e){
+    eq(e.kind, "nofile");ok(/test-owner\/test-repo/.test(e.message), e.message);ok(/data\.json/.test(e.message), e.message);
+    deq(srv.log.map(function(r){return r.method + " " + r.url.replace("https://api.github.com", "");}),
+      ["GET /repos/test-owner/test-repo/contents/data.json", "GET /repos/test-owner/test-repo"]);
+    srv.log.forEach(function(r){eq(r.auth, "Bearer TEST-TOKEN");ok(!/TEST-TOKEN/.test(r.url), "the token never goes into a URL");});
+    var gone = server();gone.repo = false;
+    return rejects(mkStore(gone).load());
+  }).then(function(e){
+    eq(e.kind, "notfound");ok(/не знайдено/.test(e.message) && /test-owner\/test-repo/.test(e.message), e.message);
+    var empty = server();empty.emptyRepo = true; // a repo with no commits at all
+    return rejects(mkStore(empty).load());
+  }).then(function(e){eq(e.kind, "nofile");});
+});
+test("load: a 401 while checking the repo is still an auth error; a network error keeps the 404 meaning", function(){
+  var srv = server(), real = srv.fetch;
+  srv.fetch = function(u, o){return /contents/.test(u) ? real(u, o) : Promise.resolve({ok:false, status:401, headers:{get:function(){return null;}}, json:function(){return Promise.resolve({});}});};
+  return rejects(DATA.store({owner:"test-owner", repo:"test-repo", token:"TEST-TOKEN", fetch:srv.fetch}).load()).then(function(e){
+    eq(e.kind, "auth");
+    srv.fetch = function(u, o){return /contents/.test(u) ? real(u, o) : Promise.reject(new TypeError("Failed to fetch"));};
+    return rejects(DATA.store({owner:"test-owner", repo:"test-repo", token:"TEST-TOKEN", fetch:srv.fetch}).load());
+  }).then(function(e){eq(e.kind, "notfound");});
+});
+test("create: PUT without sha, «Створено порожні дані», {v:1, addresses:[]}; then saves work", function(){
+  function run(emptyRepo){
+    var srv = server();srv.emptyRepo = emptyRepo;
+    var s = mkStore(srv);
+    return rejects(s.load()).then(function(e){
+      eq(e.kind, "nofile");
+      return s.create();
+    }).then(function(d){
+      deq(d, {v:1, addresses:[]});deq(s.data(), {v:1, addresses:[]});
+      var put = srv.log[srv.log.length - 1];
+      eq(put.method, "PUT");ok(/\/contents\/data\.json$/.test(put.url));
+      eq(put.body.message, "Створено порожні дані");eq(put.body.message, DATA.EMPTY_MESSAGE);
+      eq(put.body.sha, undefined);
+      deq(JSON.parse(Buffer.from(put.body.content, "base64").toString("utf8")), {v:1, addresses:[]});
+      deq(DATA.validate(srv.json()), []);
+      eq(s.sha(), srv.sha);
+      return s.save(function(x){x.addresses.push({id:"a1", name:"Тестова адреса", archived:false, services:[], months:[]});}, "Нова адреса «Тестова адреса»");
+    }).then(function(){
+      eq(srv.json().addresses[0].name, "Тестова адреса");
+      eq(methods(srv), "GET GET PUT PUT");
+    });
+  }
+  return run(false).then(function(){return run(true);});
+});
+test("create: data.json appeared meanwhile (another device) -> it is loaded, never overwritten", function(){
+  var srv = server(), s = mkStore(srv), other = fixture();
+  return rejects(s.load()).then(function(){
+    srv.put(other); // created elsewhere after our load
+    return s.create();
+  }).then(function(d){
+    deq(d, other);deq(s.data(), other);deq(srv.json(), other);
+    eq(methods(srv), "GET GET PUT GET");
+    eq(srv.log[2].body.sha, undefined);
+  });
+});
+test("create: other errors are reported, nothing is written", function(){
+  var srv = server(), s = mkStore(srv);
+  return rejects(s.load()).then(function(){
+    srv.status = 403;
+    return rejects(s.create());
+  }).then(function(e){eq(e.kind, "forbidden");eq(srv.text, null);eq(s.data(), null);});
+});
+test("empty(): a fresh object every time, valid schema", function(){
+  var a = DATA.empty(), b = DATA.empty();
+  ok(a !== b && a.addresses !== b.addresses);
+  deq(a, {v:1, addresses:[]});deq(DATA.validate(a), []);
 });
 
 /* ---- save ---- */

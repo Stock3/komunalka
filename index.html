@@ -88,6 +88,17 @@ input[type="checkbox"],input[type="radio"]{width:20px;height:20px;flex:0 0 auto;
 .row > .grow{flex:1 1 180px;min-width:0}
 .chk{display:inline-flex;gap:8px;align-items:center;font-size:14px;min-height:44px;cursor:pointer}
 .msg-err{color:var(--err);font-weight:600}
+.msg-warn{color:var(--warn);font-weight:600}
+/* login from a link: the repo is already filled in, so its field steps back (still a real, editable field for the password manager) */
+.from-link #whereFld{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 8px;font-weight:400;font-size:13px;color:var(--muted)}
+.from-link #whereFld input{flex:1 1 160px;width:auto;min-height:32px;padding:2px 6px;background:transparent;border-color:transparent;color:var(--muted);font-size:16px}
+.from-link #whereFld input:focus{border-color:var(--line);background:var(--sunk);color:var(--ink)}
+.from-link #whereHint{display:none}
+.welcome h2{font-size:19px}
+.steps{margin:0;padding-left:22px}
+.steps li{margin:4px 0}
+.steps li.done{color:var(--muted)}
+details.card > summary{cursor:pointer;font-weight:700;font-size:17px;min-height:28px}
 
 /* Banner, statuses, issues */
 .banner{border-radius:var(--r);padding:12px 16px;border:1px solid var(--warn);background:var(--warn-soft)}
@@ -331,21 +342,33 @@ input.is-warn{border-color:var(--warn)}
 <main class="wrap">
   <section id="login" hidden>
     <h1>Вхід</h1>
+    <!-- A real form posted by a real submit, so password managers (Google Password Manager, iCloud Keychain) offer to save it and fill it in:
+         the user name is "owner/repo" (so a saved login also brings back the right repo), the token is the password. Never a GET: no token in a URL. -->
     <form class="card form" id="loginForm" method="post" action="#" autocomplete="on">
-      <p class="muted">Дані зберігаються у вашому приватному репозиторії на GitHub. Для входу потрібен fine-grained токен з доступом лише до цього репозиторію (Contents: Read and write).</p>
-      <label class="fld">Власник (логін GitHub)
-        <input id="fOwner" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      <p class="muted" id="loginIntro">Дані зберігаються у вашому приватному репозиторії на GitHub. Для входу потрібен fine-grained токен з доступом лише до цього репозиторію (Contents: Read and write).</p>
+      <p id="linkIntro" hidden>Вставте <b>токен</b> — ключ доступу, який вам надіслали окремо, — і натисніть «Увійти». Коли телефон запропонує зберегти пароль, погодьтеся: наступного разу він підставиться сам.</p>
+      <label class="fld" id="whereFld"><span id="whereLab">Сховище даних (логін/репозиторій)</span>
+        <input id="fWhere" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="логін/komunalka-data">
+        <span class="hint" id="whereHint">Логін GitHub власника й назва репозиторію з даними через «/». Лише логін — репозиторій komunalka-data.</span>
       </label>
       <label class="fld">Токен
-        <input id="fToken" name="password" type="password" autocomplete="current-password" required>
-      </label>
-      <label class="fld">Репозиторій з даними
-        <input id="fRepo" name="repo" value="komunalka-data" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        <input id="fToken" name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
       </label>
       <p class="msg-err" id="loginErr" role="alert" hidden></p>
       <button class="btn primary" id="loginBtn" type="submit">Увійти</button>
-      <p class="muted small">Токен зберігається лише в цьому браузері. Збережіть його в менеджері паролів: Safari може стерти дані сайту, якщо не відкривати його 7 днів, і тоді вхід підставиться автоматично. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Створити токен</a></p>
+      <p class="muted small" id="loginFoot">Токен зберігається лише в цьому браузері. Збережіть його в менеджері паролів: Safari може стерти дані сайту, якщо не відкривати його 7 днів, і тоді вхід підставиться автоматично. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Створити токен</a></p>
     </form>
+  </section>
+
+  <section id="empty" hidden>
+    <h1>Даних ще немає</h1>
+    <div class="card form">
+      <p>Сховище <b id="emptyWhere"></b> підключено, але в ньому ще немає файлу з даними.</p>
+      <p class="muted">Натисніть «Почати» — сайт створить порожній файл, і можна буде додати першу адресу.</p>
+      <p class="msg-err" id="emptyErr" role="alert" hidden></p>
+      <div class="row"><button class="btn primary" id="emptyBtn" type="button">Почати</button></div>
+      <p class="note">Дані вже мали тут бути? Можливо, вказано не те сховище: натисніть «Вийти» вгорі й увійдіть з правильним.</p>
+    </div>
   </section>
 
   <section id="viewer" hidden></section>
@@ -737,22 +760,27 @@ var DATA = (/*DATA*/function(CALC){
         return fail("forbidden", "Забагато запитів до GitHub (" + status + "). Зачекайте кілька хвилин і спробуйте ще раз.", status);
       return fail("forbidden", "Токен не має доступу до «" + where + "» (403). Потрібен дозвіл Contents: Read and write саме для цього репозиторію.", status);
     }
-    if(status === 404)return fail("notfound", "Не знайдено репозиторій «" + where + "» або файл " + FILE + " у ньому (404). Перевірте власника й назву репозиторію та чи має токен доступ до нього.", status);
+    if(status === 404)return fail("notfound", "Репозиторій «" + where + "» не знайдено або токен не має до нього доступу (404). Перевірте назву репозиторію і чи дозволено токену саме цей репозиторій.", status);
     /* 409: sha mismatch; 422 also comes back when the sha is wrong or missing */
     if(status === 409 || (status === 422 && /sha/i.test(gh)))return fail("conflict", "Файл змінився на GitHub після завантаження.", status);
     return fail("http", "GitHub відповів помилкою " + status + (gh ? ": " + gh : "") + ".", status);
   }
 
+  /* What a new, empty data file holds (the «Почати» button writes it). */
+  function empty(){return {v:1, addresses:[]};}
+  var EMPTY_MESSAGE = "Створено порожні дані";
+
   /* One data.json in one repo. cfg: {owner, repo, token, fetch, branch?} */
   function store(cfg){
     var where = cfg.owner + "/" + cfg.repo;
-    var url = API + "/repos/" + encodeURIComponent(cfg.owner) + "/" + encodeURIComponent(cfg.repo) + "/contents/" + FILE;
+    var repoUrl = API + "/repos/" + encodeURIComponent(cfg.owner) + "/" + encodeURIComponent(cfg.repo), url = repoUrl + "/contents/" + FILE;
     var st = {data:null, sha:null}, queue = Promise.resolve();
 
-    function request(method, body){
+    /* raw: another URL (the repo itself), no ?ref */
+    function request(method, body, raw){
       var opts = {method:method, cache:"no-store", headers:{"Accept":"application/vnd.github+json", "Authorization":"Bearer " + cfg.token}};
       if(body){opts.headers["Content-Type"] = "application/json";opts.body = JSON.stringify(body);}
-      var u = url + (method === "GET" && cfg.branch ? "?ref=" + encodeURIComponent(cfg.branch) : "");
+      var u = raw || url + (method === "GET" && cfg.branch ? "?ref=" + encodeURIComponent(cfg.branch) : "");
       return Promise.resolve().then(function(){return cfg.fetch(u, opts);}).then(function(res){
         if(res.ok)return res.json();
         return res.json().then(null, function(){return null;}).then(function(b){throw httpError(res.status, b, res.headers, where);});
@@ -761,9 +789,16 @@ var DATA = (/*DATA*/function(CALC){
       });
     }
 
-    /* GET data.json, decode base64 as UTF-8, parse, remember sha */
+    /* GET data.json, decode base64 as UTF-8, parse, remember sha.
+       A 404 is either no repo (or no access to it) or a repo without data.json (an empty repo too): the repo itself tells which.
+       No file -> kind "nofile" (the token works; create() starts empty data). */
     function load(){
-      return request("GET").then(function(j){
+      return request("GET").then(null, function(e){
+        if(e.kind !== "notfound")throw e;
+        return request("GET", null, repoUrl).then(function(){
+          throw fail("nofile", "У репозиторії «" + where + "» ще немає файлу з даними (" + FILE + ").", 404);
+        }, function(e2){throw e2.kind === "network" ? e : e2;});
+      }).then(function(j){
         if(!j || j.type !== "file")throw fail("format", FILE + " у репозиторії «" + where + "» не є файлом.");
         if(j.encoding !== "base64" || typeof j.content !== "string")throw fail("format", FILE + " завеликий для читання через GitHub API (понад 1 МБ).");
         var text, data;
@@ -798,13 +833,31 @@ var DATA = (/*DATA*/function(CALC){
           return load().then(function(){throw final;}, function(){final.reloaded = false;throw final;});
         });
       }
-      var run = function(){return attempt(false);};
+      return enqueue(function(){return attempt(false);});
+    }
+    function enqueue(run){
       var p = queue.then(run, run);
       queue = p.then(null, function(){});
       return p;
     }
 
-    return {load:load, save:save, data:function(){return st.data;}, sha:function(){return st.sha;}, where:where};
+    /* No data.json yet (load() said "nofile"): commit an empty one (PUT without sha also works in an empty repo).
+       If the file appeared meanwhile (another device), GitHub refuses without sha: load that file instead, never overwrite it. */
+    function create(){
+      return enqueue(function(){
+        var draft = empty(), body = {message:EMPTY_MESSAGE, content:encode(JSON.stringify(draft, null, 2) + "\n")};
+        if(cfg.branch)body.branch = cfg.branch;
+        return request("PUT", body).then(function(j){
+          st.data = draft;st.sha = j && j.content && j.content.sha;
+          return draft;
+        }, function(e){
+          if(e.kind === "conflict" || (e.kind === "http" && e.status === 422))return load();
+          throw e;
+        });
+      });
+    }
+
+    return {load:load, save:save, create:create, data:function(){return st.data;}, sha:function(){return st.sha;}, where:where};
   }
 
   /* ---- schema v1 validation: a list of readable problems (empty = all good) ---- */
@@ -949,7 +1002,7 @@ var DATA = (/*DATA*/function(CALC){
     return out;
   }
 
-  return {store:store, validate:validate, encode:encode, decode:decode, FILE:FILE};
+  return {store:store, validate:validate, encode:encode, decode:decode, empty:empty, FILE:FILE, EMPTY_MESSAGE:EMPTY_MESSAGE};
 }/*END DATA*/)(CALC);
 
 /* Data entry: form fields of a month, parsing what was typed, the change set, the save mutator, live preview, drafts.
@@ -1455,6 +1508,86 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
     });
   }
 
+  /* ---- first run: what to set up next ---- */
+  /* "address" (no address at all), "services" (address aid, or the first one, has none), "month" (services, but no month data yet), or null */
+  function stage(data, aid){
+    var all = isObj(data) && Array.isArray(data.addresses) ? data.addresses.filter(isObj) : [];
+    if(!all.length)return "address";
+    var a = find(all, aid) || all[0];
+    if(!(Array.isArray(a.services) ? a.services : []).some(isObj))return "services";
+    return usage(a).length ? null : "month";
+  }
+
+  /* ---- copying services from another address ---- */
+  /* addresses (other than aid) that have services to copy */
+  function copySources(data, aid){
+    return (isObj(data) && Array.isArray(data.addresses) ? data.addresses : []).filter(function(a){
+      return isObj(a) && a.id !== aid && (Array.isArray(a.services) ? a.services : []).some(isObj);
+    });
+  }
+  function later(a, b){return CALC.isMonth(b) && b > a ? b : a;}
+  /* What copyServices(…, {from}) takes from address src: services still in force in `from` or later, in order,
+     each with its start (`from`, or its own later start) and its meters in force then (each needs a starting reading).
+     -> [{id, name, type, unit, optional, from, tariff (the one in force at the start, or null), regs:[{id, name, from}]}] */
+  function copyPlan(src, from){
+    if(!isObj(src) || !CALC.isMonth(from))return [];
+    return (Array.isArray(src.services) ? src.services : []).filter(function(s){
+      return isObj(s) && TYPES[s.type] && !(CALC.isMonth(s.to) && s.to <= from);
+    }).map(function(s){
+      var f = later(from, s.from);
+      var regs = s.type !== "meter" ? [] : (Array.isArray(s.regs) ? s.regs : []).filter(function(r){
+        return isObj(r) && !(CALC.isMonth(r.to) && r.to <= f);
+      }).map(function(r){return {id:r.id, name:nm(r), from:later(f, r.from)};});
+      return {id:s.id, name:nm(s), type:s.type, unit:text(s.unit), optional:s.type === "manual" && s.optional === true, from:f,
+        tariff:s.type === "manual" ? null : CALC.tariffFor(s, f), regs:regs};
+    });
+  }
+  /* Copy the services of address fromAid into address toAid. spec: {from, starts:{serviceId:{regId: reading}}} (ids of the source).
+     Copies name, type, unit, order, the optional flag, tariffs (the one in force at the start, moved to it, and later ones) and meters,
+     each meter with one fresh `starts` entry (its starting reading here). Never copies months, account numbers (acc), meter
+     replacements of the old address or unknown fields. A service whose name the address already has is skipped.
+     -> {ids: new service ids, skipped: names} */
+  function copyServices(data, fromAid, toAid, spec){
+    spec = spec || {};
+    if(fromAid === toAid)throw fail("Виберіть іншу адресу, звідки копіювати.");
+    var src = getAddr(data, fromAid), dst = getAddr(data, toAid), arr = list(dst, "services");
+    var from = month(spec.from, "Діє з"), plan = copyPlan(src, from), starts = isObj(spec.starts) ? spec.starts : {};
+    if(!plan.length)throw fail("Адреса " + q(nm(src)) + " не має послуг, що діють з " + from + ".");
+    var have = {}, out = {ids:[], skipped:[]};
+    arr.forEach(function(s){if(isObj(s))have[nm(s).toLowerCase()] = true;});
+    plan.forEach(function(p){
+      if(have[p.name.toLowerCase()]){out.skipped.push(p.name);return;}
+      var s = getSvc(src, p.id), keep = typeof s.id === "string" && s.id && !find(arr, s.id);
+      var c = {id:keep ? s.id : newId(arr, "s"), name:name(p.name), type:s.type};
+      if(p.unit)c.unit = p.unit;
+      if(p.optional)c.optional = true;
+      c.from = p.from;
+      if(CALC.isMonth(s.to))c.to = s.to;
+      if(s.type !== "manual"){
+        if(!p.tariff)throw fail("Послуга " + q(p.name) + " не має тарифу на " + p.from + ", скопіювати її не можна.");
+        var regIds = p.regs.map(function(r){return r.id;});
+        c.tariffs = [p.tariff].concat(sortedTariffs(s).filter(function(t){return t.from > p.from;})).map(function(t, i){
+          var x = {from:i ? t.from : p.from, price:clone(t.price)};
+          if(isObj(x.price))Object.keys(x.price).forEach(function(k){if(regIds.indexOf(k) < 0)delete x.price[k];});
+          return x;
+        });
+      }
+      if(s.type === "meter"){
+        if(!p.regs.length)throw fail("Послуга " + q(p.name) + " не має лічильників, що діють з " + p.from + ".");
+        var given = isObj(starts[p.id]) ? starts[p.id] : {};
+        c.regs = p.regs.map(function(r){
+          var o = getReg(s, r.id), x = {id:r.id, name:name(r.name, "лічильника"), from:r.from};
+          if(CALC.isMonth(o.to))x.to = o.to;
+          x.starts = [{from:r.from, start:number(given[r.id], "start", " для " + q(p.name + (p.regs.length > 1 ? " › " + r.name : "")), true)}];
+          return x;
+        });
+      }
+      arr.push(c);have[p.name.toLowerCase()] = true;out.ids.push(c.id);
+    });
+    if(!out.ids.length)throw fail("Усі послуги " + q(nm(src)) + " уже є в " + q(nm(dst)) + ": копіювати нічого.");
+    return out;
+  }
+
   /* ---- checks: new validate() problems, changed month totals ---- */
   /* problems in `after` that `before` did not have (readable text), compared by id so renames do not count */
   function added(before, after){
@@ -1553,6 +1686,7 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
     enableService:enableService, moveService:moveService, deleteService:deleteService,
     addReg:addReg, renameReg:renameReg, moveReg:moveReg, disableReg:disableReg, enableReg:enableReg, deleteReg:deleteReg,
     replaceMeter:replaceMeter, setTariff:setTariff, deleteTariff:deleteTariff,
+    stage:stage, copySources:copySources, copyPlan:copyPlan, copyServices:copyServices,
     added:added, impact:impact, plan:plan, guard:guard, replacePreview:replacePreview};
 }/*END SETTINGS*/)(CALC, DATA, ENTRY);
 
@@ -1886,6 +2020,72 @@ var HISTORY = (/*HISTORY*/function(CALC){
   return {services:services, month:month, build:build, meterServices:meterServices, consumption:consumption, ticks:ticks};
 }/*END HISTORY*/)(CALC);
 
+/* Login link and the «Сховище даних» field: where the data lives (owner/repo), never the token.
+   #login?owner=…&repo=… opens the login form with the repo filled in; the token is typed (or filled in by a password manager) only.
+   A token found in a link is never used or returned, only reported (tokenSeen), so the page can say it must be replaced.
+   No DOM and no globals. Extracted and tested by tests/login.test.js. */
+var LOGIN = (/*LOGIN*/function(){
+  "use strict";
+  var DEFAULT_REPO = "komunalka-data";
+  /* GitHub: a login is letters, digits and single inner hyphens (≤ 39); a repo name is letters, digits, «.», «_», «-» (≤ 100) */
+  var OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/, REPO_RE = /^[A-Za-z0-9._-]{1,100}$/;
+  /* token prefixes: classic ghp_, OAuth gho_, user ghu_, server ghs_, refresh ghr_, fine-grained github_pat_ */
+  var TOKEN_RE = /(?:^|[^A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})/i;
+  var TOKEN_KEY = /^(?:(?:access_?)?token|pat|pass(?:word)?|secret|auth|key|credentials?)$/i;
+  function looksLikeToken(s){return TOKEN_RE.test(String(s === undefined || s === null ? "" : s));}
+  function fail(msg){var e = new Error(msg);e.kind = "where";return e;}
+
+  /* «Сховище даних» as typed: "логін", "@логін", "логін/репозиторій", or a github.com link to the repo.
+     -> {owner, repo} (no repo: defRepo or komunalka-data). Throws (kind "where") with a readable reason. */
+  function where(text, defRepo){
+    var t = String(text === undefined || text === null ? "" : text).trim();
+    if(looksLikeToken(t))throw fail("Це схоже на токен. Токен вводьте лише в поле «Токен», а тут — логін і репозиторій.");
+    t = t.replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, "").replace(/^@/, "").replace(/(?:\.git)?\/*$/i, "");
+    if(!t)throw fail("Вкажіть сховище даних: логін GitHub і назву репозиторію, напр. «логін/" + DEFAULT_REPO + "».");
+    var p = t.split("/");
+    if(p.length > 2)throw fail("Сховище — це логін і репозиторій через одну «/», напр. «логін/" + DEFAULT_REPO + "».");
+    var owner = p[0].trim(), repo = p.length > 1 ? p[1].trim() : (defRepo || DEFAULT_REPO);
+    if(!OWNER_RE.test(owner))throw fail("Логін GitHub «" + owner + "» некоректний: лише латинські літери, цифри й дефіс.");
+    if(!REPO_RE.test(repo) || repo === "." || repo === "..")throw fail("Назва репозиторію «" + repo + "» некоректна: лише латинські літери, цифри, «.», «_» і «-».");
+    return {owner:owner, repo:repo};
+  }
+  /* what the field shows (and a password manager keeps as the user name): "логін/репозиторій" */
+  function label(owner, repo){return owner ? owner + "/" + (repo || DEFAULT_REPO) : "";}
+
+  function decodePart(s){return decodeURIComponent(String(s).replace(/\+/g, " "));}
+  /* location.hash -> null (not a login link) or {owner, repo, error, tokenSeen}.
+     owner and repo are "" with an error (broken link) or without one (plain #login). Only owner and repo are read. */
+  function parse(hash){
+    var mm = /^#login(?:[?&]([\s\S]*))?$/.exec(String(hash || ""));
+    if(!mm)return null;
+    var out = {owner:"", repo:"", error:null, tokenSeen:false}, got = {}, bad = false;
+    (mm[1] || "").split("&").forEach(function(part){
+      if(!part)return;
+      var i = part.indexOf("="), k, v;
+      try{k = decodePart(i < 0 ? part : part.slice(0, i));v = i < 0 ? "" : decodePart(part.slice(i + 1));}
+      catch(e){out.error = "Посилання для входу пошкоджене (некоректне кодування).";return;}
+      if(TOKEN_KEY.test(k) || looksLikeToken(v) || looksLikeToken(k)){
+        out.tokenSeen = true;
+        if(k === "owner" || k === "repo")bad = true; // a token where the repo belongs: the whole link is unusable
+        return;
+      }
+      if(k === "owner" || k === "repo")got[k] = v;
+    });
+    if(out.error || bad || got.owner === undefined)return out;
+    try{var w = where(got.owner + (got.repo !== undefined ? "/" + got.repo : ""));out.owner = w.owner;out.repo = w.repo;}
+    catch(e){out.error = "Посилання для входу пошкоджене: " + e.message;}
+    return out;
+  }
+  /* base (page URL without hash) + "#login?owner=…&repo=…" */
+  function link(base, owner, repo){
+    var w = where(label(owner, repo));
+    return String(base).replace(/#[\s\S]*$/, "") + "#login?owner=" + encodeURIComponent(w.owner) + "&repo=" + encodeURIComponent(w.repo);
+  }
+  function same(a, b){return !!a && !!b && String(a.owner).toLowerCase() === String(b.owner).toLowerCase() && String(a.repo).toLowerCase() === String(b.repo).toLowerCase();}
+
+  return {DEFAULT_REPO:DEFAULT_REPO, where:where, label:label, parse:parse, link:link, same:same, looksLikeToken:looksLikeToken};
+}/*END LOGIN*/)();
+
 /* ---- UI shell ---- */
 (function(){
   "use strict";
@@ -1926,7 +2126,7 @@ var HISTORY = (/*HISTORY*/function(CALC){
     });
   }
   window.addEventListener("hashchange", function(){
-    if(SHARE.fromHash(location.hash) !== null){location.reload();return;} // a shared link pasted into this tab
+    if(SHARE.fromHash(location.hash) !== null || LOGIN.parse(location.hash)){location.reload();return;} // a shared or login link pasted into this tab
     route();window.scrollTo(0, 0);
     if(location.hash === "#history")drawHistory();
   });
@@ -1934,13 +2134,13 @@ var HISTORY = (/*HISTORY*/function(CALC){
 
   /* ---- Session: owner / repo / token in localStorage ---- */
   var K = {owner:"komunalka.owner", repo:"komunalka.repo", token:"komunalka.token", addr:"komunalka.addr", arch:"komunalka.archived"};
-  var DEFAULT_REPO = "komunalka-data";
+  var DEFAULT_REPO = LOGIN.DEFAULT_REPO;
   function lsGet(k){try{return localStorage.getItem(k) || "";}catch(e){return "";}}
   function lsSet(k, v){try{localStorage.setItem(k, v);}catch(e){}}
   function lsDel(k){try{localStorage.removeItem(k);}catch(e){}}
   function $(id){return document.getElementById(id);}
-  var form = $("loginForm"), fOwner = $("fOwner"), fToken = $("fToken"), fRepo = $("fRepo"), loginErr = $("loginErr"), loginBtn = $("loginBtn");
-  var store = null, problems = [], ui = {addr:lsGet(K.addr), month:null, extra:null, archived:lsGet(K.arch) === "1"};
+  var form = $("loginForm"), fWhere = $("fWhere"), fToken = $("fToken"), loginErr = $("loginErr"), loginBtn = $("loginBtn");
+  var store = null, pending = null, problems = [], ui = {addr:lsGet(K.addr), month:null, extra:null, archived:lsGet(K.arch) === "1"};
   /* Drafts live in localStorage; if it is unavailable (some private modes) they are kept in memory for this tab only. */
   var LS = (function(){
     try{var t = window.localStorage, k = "komunalka.test";t.setItem(k, "1");t.removeItem(k);return t;}catch(e){}
@@ -1956,29 +2156,55 @@ var HISTORY = (/*HISTORY*/function(CALC){
   function monthDrafts(){return drafts ? drafts.list().filter(function(d){return d.kind === "month";}).length : 0;}
 
   function view(name){
-    $("login").hidden = name !== "login";
-    $("loading").hidden = name !== "loading";
-    $("app").hidden = name !== "app";
+    ["login", "loading", "empty", "app"].forEach(function(v){$(v).hidden = name !== v;});
     $("nav").hidden = name !== "app";
     $("logoutBtn").hidden = name === "login";
   }
-  function setErr(msg){loginErr.textContent = msg || "";loginErr.hidden = !msg;}
-  function showLogin(msg){store = null;saving = false;flash = {};clearApp();view("login");setErr(msg);}
+  function setErr(msg, warn){loginErr.textContent = msg || "";loginErr.hidden = !msg;loginErr.className = warn ? "msg-warn" : "msg-err";}
+  function showLogin(msg, warn){store = null;pending = null;saving = false;flash = {};clearApp();view("login");setErr(msg, warn);}
   function clearApp(){["banner", "addrBar", "monthBody", "historyBody", "setBody"].forEach(function(id){$(id).textContent = "";});}
+  /* login from a link: owner/repo filled in and stepped back, only the token to enter */
+  function linkMode(on){
+    form.classList.toggle("from-link", !!on);
+    $("loginIntro").hidden = $("loginFoot").hidden = !!on;
+    $("linkIntro").hidden = !on;
+    $("whereLab").textContent = on ? "Сховище:" : "Сховище даних (логін/репозиторій)";
+  }
 
+  /* -> resolves once the data is open, or the «Даних ще немає» screen is shown (the token works, only data.json is missing) */
   function connect(cfg){
     var s = DATA.store({owner:cfg.owner, repo:cfg.repo, token:cfg.token, fetch:function(u, o){return window.fetch(u, o);}});
-    return s.load().then(function(){store = s;drafts = ENTRY.drafts(LS, s.where);problems = DATA.validate(s.data());view("app");render();});
+    return s.load().then(function(){start(s);}, function(e){
+      if(!e || e.kind !== "nofile")throw e;
+      pending = s;
+      $("emptyWhere").textContent = s.where;$("emptyErr").hidden = true;
+      view("empty");
+    });
   }
-  /* Chrome/Edge: also offer to save the login via the Credential Management API (others rely on the form submit). */
+  function start(s){pending = null;store = s;drafts = ENTRY.drafts(LS, s.where);problems = DATA.validate(s.data());view("app");render();}
+  /* «Почати»: commit an empty data.json («Створено порожні дані»), then open it */
+  $("emptyBtn").addEventListener("click", function(){
+    var s = pending, b = $("emptyBtn"), err = $("emptyErr");
+    if(!s)return;
+    b.disabled = true;b.textContent = "Створюю…";err.hidden = true;
+    s.create().then(function(){if(pending === s)start(s);}, function(e){
+      if(e && e.kind === "auth"){lsDel(K.token);showLogin(e.message);return;}
+      err.textContent = "Не вдалося створити: " + (e && e.message || e);err.hidden = false;
+    }).then(function(){b.disabled = false;b.textContent = "Почати";});
+  });
+  /* Chrome/Edge: also offer to save the login via the Credential Management API (others rely on the form submit).
+     The id is what the «Сховище даних» field holds, so a saved login brings back the right repo too. */
   function rememberCredential(cfg){
-    try{if(window.PasswordCredential && navigator.credentials)navigator.credentials.store(new window.PasswordCredential({id:cfg.owner, password:cfg.token, name:cfg.owner + "/" + cfg.repo}))["catch"](function(){});}catch(e){}
+    try{if(window.PasswordCredential && navigator.credentials)navigator.credentials.store(new window.PasswordCredential({id:LOGIN.label(cfg.owner, cfg.repo), password:cfg.token}))["catch"](function(){});}catch(e){}
   }
 
   form.addEventListener("submit", function(ev){
     ev.preventDefault();
-    var cfg = {owner:fOwner.value.trim().replace(/^@/, ""), token:fToken.value.trim(), repo:fRepo.value.trim() || DEFAULT_REPO};
-    if(!cfg.owner || !cfg.token){setErr("Вкажіть власника й токен.");return;}
+    var w, token = fToken.value.trim();
+    try{w = LOGIN.where(fWhere.value);}catch(e){setErr(e.message);fWhere.focus();return;}
+    if(!token){setErr("Вставте токен.");fToken.focus();return;}
+    var cfg = {owner:w.owner, repo:w.repo, token:token};
+    fWhere.value = LOGIN.label(w.owner, w.repo);
     setErr("");loginBtn.disabled = true;loginBtn.textContent = "Перевіряю…";
     connect(cfg).then(function(){
       lsSet(K.owner, cfg.owner);lsSet(K.repo, cfg.repo);lsSet(K.token, cfg.token);
@@ -1994,7 +2220,7 @@ var HISTORY = (/*HISTORY*/function(CALC){
     ENTRY.drafts(LS).clearAll();drafts = null;
     [K.owner, K.repo, K.token, K.addr, K.arch].forEach(lsDel);
     ui = {addr:"", month:null, extra:null, archived:false};problems = [];
-    form.reset();
+    form.reset();linkMode(false);
     showLogin("");
   }
   $("logoutBtn").addEventListener("click", logout);
@@ -2060,8 +2286,8 @@ var HISTORY = (/*HISTORY*/function(CALC){
 
   function renderBar(){
     var bar = $("addrBar"), all = addresses(), list = visibleAddresses(), cur = currentAddr();
-    bar.textContent = "";
-    if(!all.length){bar.appendChild(el("div", {"class":"card grow"}, "У даних ще немає жодної адреси."));return;}
+    bar.textContent = "";bar.hidden = !all.length; // no address yet: Місяць shows the first-run card instead
+    if(!all.length)return;
     var sel = el("select", {id:"addrSel", "aria-label":"Адреса"}, list.map(function(a){
       return el("option", {value:a.id}, (a.name || a.id) + (a.archived ? " (архів)" : ""));
     }));
@@ -2226,7 +2452,9 @@ var HISTORY = (/*HISTORY*/function(CALC){
 
   function renderMonth(addr){
     var box = $("monthBody");box.textContent = "";
-    if(!addr)return;
+    /* first run: an address first, then its services; the first month opens by itself */
+    if(!addr){box.appendChild(welcomeCard());return;}
+    if(!(addr.services || []).some(isObj)){box.appendChild(servicesCard(addr));return;}
     var newBtn = el("button", {"class":"btn", type:"button"}, "+ Новий місяць");
     newBtn.addEventListener("click", function(){
       var m = ENTRY.newMonth(addr, todayMonth());
@@ -2234,18 +2462,24 @@ var HISTORY = (/*HISTORY*/function(CALC){
       var first = $("monthBody").querySelector("input.inum");
       if(first)first.focus();
     });
-    var months = monthList(addr);
-    if(!months.length){
-      box.appendChild(el("div", {"class":"row"}, newBtn));
-      box.appendChild(el("div", {"class":"card muted"}, "Для цієї адреси ще немає жодного місяця. Натисніть «Новий місяць», щоб внести перші показники."));
-      return;
-    }
+    /* no month data yet: the first month opens by itself (still only a form until «Зберегти») */
+    var months = monthList(addr), first = !SETTINGS.usage(addr).length;
+    if(!months.length){ui.extra = {addr:addr.id, m:ENTRY.newMonth(addr, todayMonth())};ui.month = ui.extra.m;months = monthList(addr);}
     if(months.indexOf(ui.month) < 0)ui.month = months[months.length - 1];
     var m = ui.month;
-    box.appendChild(monthNav(addr, months, newBtn));
+    box.appendChild(monthNav(addr, months, first ? null : newBtn));
+    if(first)box.appendChild(el("div", {"class":"card welcome"}, [el("h2", null, "Перший місяць — " + monthName(m)),
+      el("p", null, "Внесіть показники лічильників на кінець місяця (і суми для послуг «вручну»), потім натисніть «Зберегти» внизу. " +
+        "Попередній показник — початковий, який ви вказали для лічильника."),
+      el("p", {"class":"note"}, "Наступні місяці відкриває кнопка «+ Новий місяць»; послуги можна змінити в «Налаштуваннях».")]));
 
     var svcs = (addr.services || []).filter(function(s){return s && typeof s === "object" && CALC.isActive(s, m);});
-    if(!svcs.length){box.appendChild(el("div", {"class":"card muted"}, "Цього місяця не діє жодна послуга."));return;}
+    if(!svcs.length){
+      var starts = (addr.services || []).filter(isObj).map(function(s){return s.from;}).filter(CALC.isMonth).sort();
+      box.appendChild(el("div", {"class":"card muted"}, "Цього місяця не діє жодна послуга" + (starts.length && starts[0] > m ? " (перша починається з " + monthName(starts[0]) + ")" : "") +
+        ". Виберіть інший місяць або змініть «Діє з» послуги в «Налаштуваннях»."));
+      return;
+    }
     var st = formState("month", addr, m), flds = ENTRY.fields(addr, m, "month"), svcN = {}, fldN = {};
     svcs.forEach(function(s){
       var n = svcN[s.id] = {amt:el("span", {"class":"amt num"}), msg:el("div", {"class":"fmsg"})};
@@ -2338,9 +2572,10 @@ var HISTORY = (/*HISTORY*/function(CALC){
 
   function renderHistory(addr){
     var box = $("historyBody");box.textContent = "";hist.draw = null;hist.host = null;
-    if(!addr)return;
+    if(!addr){box.appendChild(hintCard("Тут будуть графіки сум і споживання та підсумки за рік. Спершу додайте адресу на вкладці «Місяць».", "До Місяця", goMonth));return;}
     var h = HISTORY.build(addr);
-    if(!h.months.length){box.appendChild(el("div", {"class":"card muted"}, "Для цієї адреси ще немає показників."));return;}
+    if(!h.months.length){box.appendChild(hintCard("Історія зʼявиться, щойно ви збережете перший місяць: графіки сум і споживання, підсумки за рік.",
+      (addr.services || []).some(isObj) ? "Внести перший місяць" : "Додати послуги", (addr.services || []).some(isObj) ? goMonth : function(){goSettings({view:"main"});}));return;}
     var meta = {};
     h.services.forEach(function(s){meta[s.id] = s;});
     /* the year chips drive everything below: charts, the summary and the month list. Default: this year, else the latest one */
@@ -2762,8 +2997,9 @@ var HISTORY = (/*HISTORY*/function(CALC){
       if((sv.view !== "main" && sv.view !== "addrNew" && !a) || (/^(svc|tariff|reg|regNew|replace)$/.test(sv.view) && !s) || (sv.view === "reg" && !r) ||
         (/^(reg|regNew|replace)$/.test(sv.view) && s.type !== "meter") || !PANELS[sv.view])sv = {view:"main"};
       var toSvc = {view:"svc", addr:sv.addr, svc:sv.svc};
-      if(sv.view !== "main")box.appendChild(el("button", {"class":"back", type:"button"}, "‹ " + (/^(svc|svcNew|addr|addrNew)$/.test(sv.view) ? "Налаштування" : nameOf(s))));
-      if(sv.view !== "main")box.lastChild.addEventListener("click", function(){svGo(/^(svc|svcNew|addr|addrNew)$/.test(sv.view) ? {view:"main"} : toSvc);});
+      var top = /^(svc|svcNew|addr|addrNew|copy)$/.test(sv.view);
+      if(sv.view !== "main")box.appendChild(el("button", {"class":"back", type:"button"}, "‹ " + (top ? "Налаштування" : nameOf(s))));
+      if(sv.view !== "main")box.lastChild.addEventListener("click", function(){svGo(top ? {view:"main"} : toSvc);});
       if(svFlash)box.appendChild(el("p", {"class":"card " + (svFlash.err ? "msg-err" : "msg-ok"), role:"status"}, svFlash.text));
       PANELS[sv.view](box, a, s, r);
     });
@@ -2772,11 +3008,100 @@ var HISTORY = (/*HISTORY*/function(CALC){
   function regLabel(s, r){return nameOf(s) + ((s.regs || []).length > 1 ? " › " + nameOf(r) : "");}
   /* the month after the address's latest data (what «Новий місяць» opens), not before `min` */
   function nextDataMonth(a, min){var m = ENTRY.newMonth(a, todayMonth());return min && m < min ? min : m;}
+  function selectAddr(id){ui.addr = id;lsSet(K.addr, id);ui.month = null;ui.extra = null;flash = {};}
+  /* from another tab: open a settings panel, or Місяць */
+  function goSettings(v){
+    sv = v;svFlash = null;renderSettings();
+    if(location.hash !== "#settings")location.hash = "#settings";else window.scrollTo(0, 0);
+  }
+  function goMonth(){if(location.hash !== "#month")location.hash = "#month";else window.scrollTo(0, 0);}
+  /* a short hint instead of an empty screen, with the way out */
+  function hintCard(text, label, fn){return el("div", {"class":"card"}, [el("p", {"class":"muted"}, text), label ? el("div", {"class":"row"}, button(label, "primary", fn)) : null]);}
+
+  /* ---- first run (Місяць): no address yet, then no services ---- */
+  function welcomeCard(){
+    var nIn = txt("", {placeholder:"напр. Квартира", autocapitalize:"sentences"}), out = msgP();
+    var f = formCard("Додайте першу адресу", [
+      el("p", null, "Адреса — це житло, за яке ви платите комунальні: квартира, будинок, дача. Назвіть її, як вам зручно."),
+      el("ol", {"class":"steps"}, [el("li", null, "Адреса."), el("li", null, "Послуги, за які платите: світло, газ, вода, квартплата…"),
+        el("li", null, "Перший місяць: показники лічильників.")]),
+      fld("Назва адреси", nIn), el("div", {"class":"row"}, submitBtn("Додати адресу")), out], function(){
+        commit(function(d){return SETTINGS.addAddress(d, nIn.value);}, "Нова адреса «" + clean(nIn.value) + "»", {out:out, done:function(id){selectAddr(id);return null;}});
+      });
+    f.classList.add("welcome");
+    return f;
+  }
+  function servicesCard(a){
+    var srcs = SETTINGS.copySources(store.data(), a.id);
+    return el("div", {"class":"card welcome"}, [el("h2", null, "Додайте послуги · " + nameOf(a)),
+      el("p", null, "Послуги — це те, за що ви платите: світло, газ, вода, квартплата, інтернет. Для кожної послуги вкажіть, як вона рахується:"),
+      el("ul", {"class":"steps"}, [el("li", null, [el("b", null, "за лічильником"), " — за показниками (світло, газ, вода);"]),
+        el("li", null, [el("b", null, "фіксована"), " — щомісяця та сама сума (квартплата, вивіз сміття);"]),
+        el("li", null, [el("b", null, "вручну"), " — суму з квитанції вносите щомісяця самі."])]),
+      el("div", {"class":"row"}, [button("+ Додати послугу", "primary", function(){goSettings({view:"svcNew", addr:a.id});}),
+        srcs.length ? button("Скопіювати з іншої адреси", "", function(){goSettings({view:"copy", addr:a.id});}) : null])]);
+  }
+
+  /* ---- «Скопіювати послуги з…»: the source, the start month and a starting reading for every meter ----
+     Used by «Нова адреса» (target not there yet: targetSvcs []) and by the copy panel of an address. opt: {none: label of "do not copy", onChange} */
+  function copyBlock(srcs, targetSvcs, opt){
+    var sel = el("select", null, (opt.none ? [el("option", {value:""}, opt.none)] : []).concat(srcs.map(function(a){
+      return el("option", {value:a.id}, nameOf(a) + (a.archived ? " (архів)" : ""));
+    })));
+    var fIn = monthIn(todayMonth()), what = el("div"), regsBox = el("div", {"class":"grid2"}), inputs = {}, typed = {};
+    var have = {};
+    targetSvcs.filter(isObj).forEach(function(s){have[nameOf(s).toLowerCase()] = true;});
+    var body = el("div", {"class":"stack"}, [fld("Діє з", fIn, "Перший місяць, за який вноситимете показники за цією адресою."), what, regsBox]);
+    function src(){return sel.value ? findIn(addresses(), sel.value) : null;}
+    function describe(a, p){
+      var s = findIn(a.services, p.id), t = [(TYPE_LABEL[p.type] || p.type).toLowerCase()];
+      if(p.tariff)t.push(SETTINGS.priceText(p.tariff, s) + (p.type === "fixed" ? " грн/міс." : " грн" + (p.unit ? "/" + p.unit : "")));
+      if(p.optional)t.push("необовʼязкова");
+      if(p.regs.length > 1 && !(p.tariff && isObj(p.tariff.price)))t.push(p.regs.map(function(r){return r.name;}).join(", ")); // per-meter prices already name them
+      if(p.from !== clean(fIn.value))t.push("з " + monthName(p.from));
+      return t.join(" · ");
+    }
+    function rebuild(){
+      Object.keys(inputs).forEach(function(k){typed[k] = inputs[k].value;});
+      inputs = {};what.textContent = "";regsBox.textContent = "";
+      var a = src(), from = clean(fIn.value);
+      body.hidden = !a;
+      if(a && CALC.isMonth(from)){
+        var plan = SETTINGS.copyPlan(a, from), meters = [];
+        what.appendChild(el("p", {"class":"small"}, plan.length ? "Буде скопійовано:" : "Немає послуг, що діють з " + monthName(from) + "."));
+        if(plan.length)what.appendChild(el("ul", {"class":"issues"}, plan.map(function(p){
+          var skip = have[p.name.toLowerCase()];
+          return el("li", {"class":skip ? "muted" : null}, [el("b", null, p.name), " — " + (skip ? "уже є, пропускається" : describe(a, p))]);
+        })));
+        what.appendChild(note("Номери особових рахунків, показники й суми не копіюються. Тарифи, лічильники й порядок — так само, як у «" + nameOf(a) + "»."));
+        plan.forEach(function(p){
+          if(have[p.name.toLowerCase()])return;
+          p.regs.forEach(function(r){
+            var k = ENTRY.key("r", p.id, r.id), inp = inputs[k] = numIn(typed[k] || "");
+            inp.sid = p.id;inp.rid = r.id;
+            inp.addEventListener("input", opt.onChange);
+            meters.push(fld((p.regs.length > 1 ? p.name + " › " + r.name : p.name) + ": початковий показник" + (p.unit ? ", " + p.unit : ""), inp,
+              "Що показує лічильник за цією адресою на початку першого місяця (" + monthName(r.from) + ")."));
+          });
+        });
+        meters.forEach(function(x){regsBox.appendChild(x);});
+      }
+      opt.onChange();
+    }
+    function spec(){
+      var starts = {};
+      Object.keys(inputs).forEach(function(k){var i = inputs[k];(starts[i.sid] = starts[i.sid] || {})[i.rid] = i.value;});
+      return {from:clean(fIn.value), starts:starts};
+    }
+    sel.addEventListener("change", rebuild);
+    fIn.addEventListener("change", rebuild);fIn.addEventListener("input", rebuild);
+    return {sel:sel, body:body, src:src, spec:spec, refresh:rebuild};
+  }
 
   var PANELS = {
     main:function(box){
       box.appendChild(connCard());
-      var all = addresses(), cur = currentAddr();
+      var all = addresses(), cur = currentAddr(), stage = SETTINGS.stage(store.data(), cur && cur.id);
       var rows = all.map(function(a, i){
         var n = Array.isArray(a.services) ? a.services.length : 0, mc = SETTINGS.usage(a).length;
         return listRow([nameOf(a), a.archived ? el("span", {"class":"tag"}, "архів") : null],
@@ -2786,9 +3111,10 @@ var HISTORY = (/*HISTORY*/function(CALC){
             up:i > 0 ? function(){commit(function(d){SETTINGS.moveAddress(d, a.id, -1);}, "Порядок адрес");} : null,
             down:i < all.length - 1 ? function(){commit(function(d){SETTINGS.moveAddress(d, a.id, 1);}, "Порядок адрес");} : null});
       });
-      box.appendChild(card("Адреси", [rows.length ? el("div", {"class":"lst"}, rows) : note("Ще немає жодної адреси."),
-        el("div", {"class":"row"}, button("+ Нова адреса", "", function(){svGo({view:"addrNew"});}))]));
-      if(!cur)return;
+      box.appendChild(card("Адреси", [rows.length ? el("div", {"class":"lst"}, rows) : note("Ще немає жодної адреси. Почніть з неї: напр. «Квартира»."),
+        el("div", {"class":"row"}, button("+ Нова адреса", all.length ? "" : "primary", function(){svGo({view:"addrNew"});}))]));
+      if(!cur){box.appendChild(loginLinkCard());return;}
+      var srcs = SETTINGS.copySources(store.data(), cur.id);
       var svcs = (cur.services || []).filter(isObj), today = todayMonth();
       var srows = svcs.map(function(s, i){
         var sub = [TYPE_LABEL[s.type] || s.type];
@@ -2803,21 +3129,50 @@ var HISTORY = (/*HISTORY*/function(CALC){
             down:i < svcs.length - 1 ? function(){commit(function(d){SETTINGS.moveService(d, cur.id, s.id, 1);}, SETTINGS.message("Порядок послуг", cur));} : null});
       });
       box.appendChild(card("Послуги · " + nameOf(cur), [
-        srows.length ? el("div", {"class":"lst"}, srows) : note("Для цієї адреси ще немає послуг."),
-        note("Адресу вибирають угорі сторінки. Порядок тут — порядок на вкладках «Місяць» та «Історія»."),
-        el("div", {"class":"row"}, button("+ Нова послуга", "", function(){svGo({view:"svcNew", addr:cur.id});}))]));
+        srows.length ? el("div", {"class":"lst"}, srows) : note("Для цієї адреси ще немає послуг: додайте те, за що платите (світло, газ, вода, квартплата…)" +
+          (srcs.length ? " або скопіюйте їх з іншої адреси." : ".")),
+        srows.length ? note("Адресу вибирають угорі сторінки. Порядок тут — порядок на вкладках «Місяць» та «Історія».") : null,
+        el("div", {"class":"row"}, [button("+ Нова послуга", srows.length ? "" : "primary", function(){svGo({view:"svcNew", addr:cur.id});}),
+          srcs.length ? button("Скопіювати з…", "", function(){svGo({view:"copy", addr:cur.id});}) : null])]));
+      if(stage === "month")box.appendChild(nextCard(cur));
+      box.appendChild(loginLinkCard());
     },
 
     addrNew:function(box){
-      var nIn = txt(""), out = msgP();
+      var nIn = txt("", {autocapitalize:"sentences"}), out = msgP(), pb = planBox(), srcs = SETTINGS.copySources(store.data(), null);
+      var cb = srcs.length ? copyBlock(srcs, [], {none:"Ні, додам послуги самостійно", onChange:upd}) : null;
+      function fn(d){
+        var id = SETTINGS.addAddress(d, nIn.value), from = cb && cb.src();
+        if(from)SETTINGS.copyServices(d, from.id, id, cb.spec());
+        return id;
+      }
+      function upd(){pb.show(nIn.value.trim() && cb && cb.src() ? planOf(fn) : null);}
+      nIn.addEventListener("input", upd);
       box.appendChild(head("Адреса", "Нова адреса"));
-      box.appendChild(formCard(null, [fld("Назва", nIn, "Як адресу буде видно в перемикачі, напр. «Квартира»."), el("div", {"class":"row"}, submitBtn("Додати адресу")), out], function(){
-        commit(function(d){return SETTINGS.addAddress(d, nIn.value);}, "Нова адреса «" + clean(nIn.value) + "»", {out:out, done:function(id){
-          ui.addr = id;lsSet(K.addr, id);ui.month = null;ui.extra = null;flash = {};
+      box.appendChild(formCard(null, [fld("Назва", nIn, "Як адресу буде видно в перемикачі, напр. «Квартира»."),
+        cb ? fld("Скопіювати послуги з іншої адреси?", cb.sel, "Послуги, тарифи й лічильники — як там; не доведеться вводити їх знову.") : null, cb ? cb.body : null,
+        pb, el("div", {"class":"row"}, submitBtn("Додати адресу")), out], function(){
+        var from = cb && cb.src(), n = "Нова адреса «" + clean(nIn.value) + "»";
+        commit(fn, from ? SETTINGS.message("Скопійовано послуги з «" + nameOf(from) + "»", n) : n, {out:out, done:function(id){
+          selectAddr(id);
           return {view:"main"};
         }});
       }));
+      if(cb)cb.refresh();
       nIn.focus();
+    },
+
+    copy:function(box, a){
+      box.appendChild(head("Адреса · " + nameOf(a), "Скопіювати послуги"));
+      var srcs = SETTINGS.copySources(store.data(), a.id);
+      if(!srcs.length){box.appendChild(card(null, [note("Немає іншої адреси з послугами, звідки можна скопіювати.")]));return;}
+      var pb = planBox(), out = msgP(), cb = copyBlock(srcs, a.services || [], {onChange:upd});
+      function fn(d){return SETTINGS.copyServices(d, cb.src().id, a.id, cb.spec());}
+      function upd(){pb.show(cb.src() ? planOf(fn) : null);}
+      box.appendChild(formCard(null, [fld("Звідки копіювати", cb.sel), cb.body, pb, el("div", {"class":"row"}, submitBtn("Скопіювати послуги")), out], function(){
+        commit(fn, SETTINGS.message("Скопійовано послуги з «" + nameOf(cb.src()) + "»", a), {out:out, done:function(){selectAddr(a.id);return {view:"main"};}});
+      }));
+      cb.refresh();
     },
 
     addr:function(box, a){
@@ -2828,11 +3183,11 @@ var HISTORY = (/*HISTORY*/function(CALC){
         commit(function(d){SETTINGS.renameAddress(d, a.id, nIn.value);}, "Перейменовано адресу «" + nm + "» → «" + clean(nIn.value) + "»", {out:out1});
       }));
       box.appendChild(card("Послуги", [note(plural(n, "послуга", "послуги", "послуг") + ". Послуги, лічильники й тарифи — у списку «Послуги» для вибраної адреси."),
-        el("div", {"class":"row"}, button("Перейти до послуг", "", function(){
-          ui.addr = a.id;lsSet(K.addr, a.id);ui.month = null;ui.extra = null;flash = {};
+        el("div", {"class":"row"}, [button("Перейти до послуг", "", function(){
+          selectAddr(a.id);
           if(a.archived && !ui.archived){ui.archived = true;lsSet(K.arch, "1");}
           sv = {view:"main"};svFlash = null;render();window.scrollTo(0, 0);
-        }))]));
+        }), SETTINGS.copySources(store.data(), a.id).length ? button("Скопіювати послуги з…", "", function(){svGo({view:"copy", addr:a.id});}) : null])]));
       var out2 = msgP();
       box.appendChild(a.archived ?
         card("Архів", [note("Адреса в архіві: її не видно в перемикачі адрес (хіба що з «Показати архівні»). Усі дані збережено."),
@@ -2856,7 +3211,7 @@ var HISTORY = (/*HISTORY*/function(CALC){
       var nIn = txt(""), tSel = el("select", null, Object.keys(TYPE_LABEL).map(function(k){return el("option", {value:k}, TYPE_LABEL[k]);}));
       var uIn = txt("", {placeholder:"кВт·год, м³…"}), accIn = txt(""), fIn = monthIn(todayMonth()), prIn = numIn(""), rnIn = txt("Лічильник"), stIn = numIn("");
       var prF = fld("Ціна, грн", prIn), rnF = fld("Назва лічильника", rnIn, "Другий лічильник (ніч, гаряча вода) можна додати потім."),
-        stF = fld("Початковий показник", stIn, "Показник лічильника на початку першого місяця.");
+        stF = fld("Початковий показник", stIn, "Що показував лічильник на початку місяця «Діє з» — зазвичай останній показник, за який уже заплачено.");
       var optIn = el("input", {type:"checkbox"}), optF = optField(optIn);
       var pb = planBox(), out = msgP();
       function spec(){return {name:nIn.value, type:tSel.value, unit:uIn.value, acc:accIn.value, from:fIn.value, price:prIn.value, regName:rnIn.value, start:stIn.value,
@@ -2871,7 +3226,7 @@ var HISTORY = (/*HISTORY*/function(CALC){
       tSel.value = "fixed";
       [nIn, tSel, uIn, accIn, fIn, prIn, rnIn, stIn, optIn].forEach(function(i){i.addEventListener("input", upd);i.addEventListener("change", upd);});
       box.appendChild(formCard(null, [el("div", {"class":"grid2"}, [fld("Назва", nIn), fld("Тип", tSel, "Фіксована — щомісяця та сама сума; за лічильником — за показниками; вручну — суму вносите щомісяця."),
-        fld("Одиниця", uIn, "Необовʼязково"), fld("Особовий рахунок", accIn, "Необовʼязково"), fld("Діє з", fIn, "Перший місяць, з якого послуга рахується."),
+        fld("Одиниця", uIn, "Необовʼязково"), fld("Особовий рахунок", accIn, "Необовʼязково"), fld("Діє з", fIn, "Перший місяць, за який вноситимете показники чи суму (зазвичай поточний)."),
         prF, rnF, stF, optF]), pb, el("div", {"class":"row"}, submitBtn("Додати послугу")), out], function(){
         commit(fn, SETTINGS.message("Нова послуга «" + clean(nIn.value) + "»", a), {out:out, done:function(id){return {view:"svc", addr:a.id, svc:id};}});
       }));
@@ -2881,6 +3236,7 @@ var HISTORY = (/*HISTORY*/function(CALC){
     svc:function(box, a, s){
       var nm = nameOf(s), u = SETTINGS.usage(a, s.id), today = todayMonth();
       box.appendChild(head(TYPE_LABEL[s.type] || s.type, nm, nameOf(a) + (s.acc ? " · о/р " + s.acc : "")));
+      if(SETTINGS.stage(store.data(), a.id) === "month")box.appendChild(nextCard(a));
 
       /* basics */
       var nIn = txt(s.name), uIn = txt(s.unit, {placeholder:"кВт·год, м³…"}), accIn = txt(s.acc), fIn = monthIn(s.from), pb = planBox(), out = msgP();
@@ -3167,6 +3523,50 @@ var HISTORY = (/*HISTORY*/function(CALC){
     return box;
   }
 
+  /* while the address has services but no month yet: what to do next */
+  function nextCard(a){
+    return card("Що далі", [el("ol", {"class":"steps"}, [el("li", {"class":"done"}, "Адреса «" + nameOf(a) + "» ✓"),
+        el("li", null, "Додайте всі послуги, за які платите. Для світла день/ніч — відкрийте послугу й додайте другий лічильник."),
+        el("li", null, "Перейдіть на вкладку «Місяць» і внесіть показники першого місяця.")]),
+      el("div", {"class":"row"}, [button("До Місяця", "primary", goMonth), button("+ Ще послуга", "", function(){svGo({view:"svcNew", addr:a.id});})])]);
+  }
+
+  /* «Посилання для входу»: for another person with their own data repo. The link carries owner and repo only, never the token. */
+  function loginLinkCard(){
+    var cur = LOGIN.where(store.where), link = null;
+    var rIn = txt(cur.repo, {autocapitalize:"none", autocorrect:"off", spellcheck:"false"});
+    var lIn = el("input", {readonly:"", "aria-label":"Посилання для входу"}), msg = msgP();
+    var bShare = navigator.share ? button("Поділитися", "primary", share) : null, bCopy = button("Скопіювати", bShare ? "" : "primary", copy);
+    var box = el("details", {"class":"card"}, [el("summary", null, "Посилання для входу"),
+      note("Для іншої людини з власним сховищем даних (напр., «" + cur.owner + "/komunalka-mama»): посилання відкриває вхід, де сховище вже вказано, — лишається вставити токен."),
+      fld("Репозиторій з даними", rIn, "Репозиторій у «" + cur.owner + "». Інший власник — «логін/репозиторій»."),
+      fld("Посилання", lIn), el("div", {"class":"row"}, [bShare, bCopy]), msg,
+      note("Токен у посилання не потрапляє. Надішліть його окремим повідомленням; після входу це повідомлення краще видалити.")]);
+    function say(t, err){msg.textContent = t;msg.className = err ? "msg-err" : "note";msg.hidden = !t;}
+    function upd(){
+      var t = clean(rIn.value);
+      try{var w = LOGIN.where(t.indexOf("/") >= 0 ? t : cur.owner + "/" + (t || cur.repo));link = LOGIN.link(linkBase(), w.owner, w.repo);say("");}
+      catch(e){link = null;say(e.message, true);}
+      lIn.value = link || "";
+      if(bShare)bShare.disabled = !link;
+      bCopy.disabled = !link;
+    }
+    function copy(){
+      if(!link)return;
+      copyText(link, box).then(function(){say("Посилання скопійовано ✓ Токен надішліть окремо.");}, function(){
+        say("Скопіювати автоматично не вдалося — виділіть посилання в полі вище й скопіюйте.", true);lIn.focus();lIn.select();
+      });
+    }
+    function share(){
+      if(!link)return;
+      navigator.share({title:"Комуналка — вхід", url:link}).then(function(){say("Надіслано ✓ Токен надішліть окремо.");}, function(e){if(!(e && e.name === "AbortError"))copy();});
+    }
+    rIn.addEventListener("input", upd);
+    lIn.addEventListener("focus", function(){lIn.select();});
+    upd();
+    return box;
+  }
+
   /* ---- Надіслати: the month as a PNG and as a read-only link ---- */
   /* read-only table of a shared month (the same columns as the image); every text goes in through textContent */
   function shareTable(sh){
@@ -3400,16 +3800,31 @@ var HISTORY = (/*HISTORY*/function(CALC){
     e.preventDefault();e.returnValue = "";
   });
 
-  /* ---- Start: with a saved session load right away, otherwise only the login form ---- */
-  var saved = {owner:lsGet(K.owner), repo:lsGet(K.repo) || DEFAULT_REPO, token:lsGet(K.token)};
-  fOwner.value = saved.owner;fRepo.value = saved.repo;
-  if(saved.owner && saved.token){
+  /* ---- Start: a login link first, then a saved session (load right away), otherwise only the login form ---- */
+  var saved = {owner:lsGet(K.owner), repo:lsGet(K.repo) || DEFAULT_REPO, token:lsGet(K.token)}, hasSession = !!(saved.owner && saved.token);
+  fWhere.value = LOGIN.label(saved.owner, saved.repo);
+  /* #login?owner=…&repo=… is used once: it leaves no trace in the address bar or in this history entry */
+  var link = LOGIN.parse(location.hash), notes = [];
+  if(link){
+    try{history.replaceState(null, "", location.pathname + location.search);}catch(e){location.hash = "";}
+    if(link.error)notes.push(link.error);
+    if(link.tokenSeen)notes.push("Посилання містило токен — його не використано. Токен не можна надсилати в посиланні: створіть новий, а цей відкличте на GitHub.");
+  }
+  var useLink = !!(link && link.owner) && !(hasSession && LOGIN.same(link, saved)) &&
+    (!hasSession || window.confirm("Це посилання для входу в «" + LOGIN.label(link.owner, link.repo) + "», а зараз відкрито «" +
+      LOGIN.label(saved.owner, saved.repo) + "». Увійти в «" + LOGIN.label(link.owner, link.repo) + "»?"));
+  if(useLink){
+    fWhere.value = LOGIN.label(link.owner, link.repo);fToken.value = "";
+    linkMode(true);showLogin(notes.join(" "), true);
+    fToken.focus();
+  }else if(hasSession){
+    if(notes.length)window.alert(notes.join("\n\n"));
     view("loading");
     connect(saved).then(null, function(e){
       if(e && e.kind === "auth")lsDel(K.token);else fToken.value = saved.token;
       showLogin(e && e.message || String(e));
     });
-  }else showLogin("");
+  }else showLogin(notes.join(" "), !(link && link.error));
 })();
 </script>
 </body>
