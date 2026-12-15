@@ -127,6 +127,32 @@ test("service: edit name, unit, account; empty unit or account removes it", func
   S.editService(d, "a1", "el", {acc:""});eq("acc" in s, false);
   valid(d);
 });
+test("service: optional (manual only) — add, switch on and off, impact on past months, dropped on type change", function(){
+  var d = fixture();
+  eq(S.addService(d, "a2", {name:"Інтернет", type:"manual", from:"2025-01", optional:true}), "s1");
+  eq(svc(d, "s1", "a2").optional, true);
+  S.addService(d, "a2", {name:"Оренда", type:"fixed", from:"2025-01", price:"10", optional:true});
+  eq("optional" in svc(d, "s2", "a2"), false, "only a manual service can be optional");
+  valid(d);
+  /* switching it on completes a past month that has no amount */
+  d = fixture();delete A(d).months[1].man;
+  var p = S.plan(d, function(x){S.editService(x, "a1", "net", {optional:true});}, "2024-06");
+  eq(p.ok, true);
+  deq(p.impact.map(function(x){return x.m + " " + x.statusBefore + " → " + x.statusAfter;}), ["2024-02 не заповнено → готово"]);
+  S.editService(d, "a1", "net", {optional:true});
+  eq(svc(d, "net").optional, true);eq(total(d, "2024-02"), 138000 - 20000);
+  valid(d);
+  S.editService(d, "a1", "net", {optional:false});
+  eq("optional" in svc(d, "net"), false);eq(total(d, "2024-02"), null);
+  refuses(function(x){S.editService(x, "a1", "rent", {optional:true});}, /лише послуга, суму якої вносите вручну/);
+  S.editService(d, "a1", "rent", {optional:false}); // switching off is harmless on any type
+  /* a type change away from manual drops the flag */
+  d = fixture();
+  S.addService(d, "a2", {name:"Інтернет", type:"manual", from:"2025-01", optional:true});
+  S.setServiceType(d, "a2", "s1", "fixed", {price:"100"});
+  eq("optional" in svc(d, "s1", "a2"), false);
+  valid(d);
+});
 test("service: moving the start earlier carries the first tariff and meters; later than data is blocked", function(){
   var d = fixture();
   S.editService(d, "a1", "el", {from:"2023-06"});

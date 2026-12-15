@@ -143,6 +143,25 @@ test("buildShare: month with an error is rejected, even if nothing is missing", 
   ok(/без помилок/.test(SHARE.reason(c, "2024-01")));
 });
 
+test("buildShare: an optional service with no amount is left out; with an amount it is a row", function(){
+  var a = fixture();
+  a.services[3].optional = true;
+  delete a.months[1].man;
+  var sh = SHARE.buildShare(a, "2024-02");
+  deq(names(sh), ["Оренда", "Світло · День", "Світло · Ніч", "Вода"]);
+  eq(sh.total, CALC.calcMonth(a, "2024-02").total);eq(rowsSum(sh), sh.total);
+  eq(SHARE.reason(a, "2024-02"), null);
+  deq(names(SHARE.buildShare(a, "2024-01")).slice(-1), ["Інтернет"]);
+  /* the link carries the same rows */
+  return SHARE.encode(sh).then(SHARE.decode).then(function(back){
+    deq(names(back), names(sh));eq(back.total, sh.total);
+    /* a month where only an optional, not charged service is active has nothing to send */
+    var b = {id:"b", name:"Т", services:[{id:"net", name:"Інтернет", type:"manual", optional:true, from:"2024-01"}], months:[{m:"2024-01", bill:{net:1}}]};
+    eq(CALC.calcMonth(b, "2024-01").status, CALC.STATUS.OK);
+    ok(/нічого не нараховано/.test(SHARE.reason(b, "2024-01")));
+  });
+});
+
 test("buildShare: months with no active service and bad input are rejected", function(){
   ok(/жодна послуга/.test(SHARE.reason(fixture(), "2023-12")));
   ok(SHARE.reason(fixture(), "2024-13"));

@@ -183,6 +183,28 @@ test("preview: live totals; incomplete month has no total; invalid text is an er
   eq(c.status, CALC.STATUS.ERROR);ok(c.issues.some(function(x){return x.reg === "night" && /менший за попередній 60/.test(x.msg);}));
   deq(a, before); // the address itself is untouched
 });
+test("optional manual service: the field is marked, empty is a complete month, clearing removes the amount", function(){
+  var d = fixture(), a = addr(d);
+  a.services[2].optional = true;
+  var net = ENTRY.fields(a, "2024-03", "month").filter(function(f){return f.f === "man";})[0];
+  eq(net.opt, true);
+  eq(ENTRY.fields(addr(fixture()), "2024-03", "month").filter(function(f){return f.f === "man";})[0].opt, false);
+  var vals = {};
+  vals[K("r", "el", "day")] = "130";vals[K("r", "el", "night")] = "65";
+  var c = CALC.calcMonth(ENTRY.preview(a, "2024-03", ENTRY.changes(a, "2024-03", vals)), "2024-03");
+  eq(c.status, CALC.STATUS.OK);eq(c.total, 100000 + 4000 + 1000); // rent + 10×4 + 5×2, the internet not charged
+  eq(c.services.filter(function(s){return s.id === "net";})[0].none, true);
+  vals[K("man", "net")] = "1 200";
+  c = CALC.calcMonth(ENTRY.preview(a, "2024-03", ENTRY.changes(a, "2024-03", vals)), "2024-03");
+  eq(c.total, 100000 + 4000 + 1000 + 120000);
+  /* clearing a saved amount of an optional service: removed, the month stays complete */
+  var v2 = {};v2[K("man", "net")] = "";
+  var ch = ENTRY.changes(a, "2024-02", v2);
+  deq(ch.del, [{f:"man", s:"net", g:undefined}]);
+  ENTRY.apply(d, "a1", "2024-02", ch);
+  eq(month(d, "2024-02").man, undefined);
+  eq(CALC.calcMonth(a, "2024-02").status, CALC.STATUS.OK);
+});
 test("preview: reconciliation with typed bills", function(){
   var a = addr(fixture()), vals = {};
   vals[K("bill", "el")] = "70";vals[K("bill", "net")] = "200";

@@ -4,10 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F1F3F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F141C" media="(prefers-color-scheme: dark)">
+<!-- Home screen (iPhone: Share → Add to Home Screen): opens standalone, without Safari's bars. -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Комуналка">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <title>Комуналка</title>
 <script>
-/* Apply the saved theme before first paint to avoid a flash. */
-(function(){try{var t=localStorage.getItem("komunalka.theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();
+/* Apply the saved theme before first paint to avoid a flash; theme-color follows a theme chosen by hand. */
+(function(){try{var t=localStorage.getItem("komunalka.theme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);
+  var c=t==="dark"?"#0F141C":"#F1F3F7",m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute("content",c);}}catch(e){}})();
 </script>
 <style>
 :root{
@@ -40,7 +51,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* Layout: phone first — header, one screen, bottom tab bar.
    .wrap is the one centered column (content width --w) shared by header, nav (wide screens) and main. */
-.wrap{max-width:calc(var(--w) + 32px);margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+/* --gl/--gr: side gutters, wider under a landscape notch (safe areas); the content stays --w wide */
+:root{--gl:max(16px,env(safe-area-inset-left,0px));--gr:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:calc(var(--w) + var(--gl) + var(--gr));margin:0 auto;padding-left:var(--gl);padding-right:var(--gr)}
 .top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top,0px)) 0 10px}
 .top-in{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .top-act{display:flex;gap:8px}
@@ -65,6 +78,8 @@ a{color:var(--acc)}
 .fld{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
 .fld input,.fld select{font-weight:400}
 input,select{font:inherit;color:inherit;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px;width:100%}
+/* iOS Safari zooms into any field with text under 16px on focus */
+input,select,textarea{font-size:max(16px,1em)}
 input[type="checkbox"],input[type="radio"]{width:20px;height:20px;flex:0 0 auto;min-height:0;margin:0;accent-color:var(--acc)}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 16px;min-height:44px;font-weight:600}
 .btn.primary{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
@@ -162,12 +177,8 @@ input.is-warn{border-color:var(--warn)}
 .k6{fill:var(--c6);background:var(--c6)}.k7{fill:var(--c7);background:var(--c7)}.k8{fill:var(--c8);background:var(--c8)}
 .sw{display:inline-block;flex:0 0 auto;width:10px;height:10px;border-radius:3px}
 .lk{display:inline-block;flex:0 0 auto;width:12px;height:3px;border-radius:2px}
-.seg2{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
-.seg2 button{border:0;background:none;padding:6px 14px;min-height:40px;font-size:14px;font-weight:600;color:var(--muted)}
-.seg2 button + button{border-left:1px solid var(--line)}
-.seg2 button[aria-pressed="true"]{background:var(--acc-soft);color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 14px;min-height:36px;font-size:14px;font-weight:600;color:var(--muted)}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 14px;min-height:40px;font-size:14px;font-weight:600;color:var(--muted)}
 .chip[aria-pressed="true"]{background:var(--acc-soft);border-color:var(--acc);color:var(--ink)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;list-style:none;font-size:13px;color:var(--muted)}
 .legend li{display:inline-flex;align-items:center;gap:6px}
@@ -282,19 +293,21 @@ input.is-warn{border-color:var(--warn)}
 @media (min-width:760px){.sheet{margin:auto;border-radius:16px}}
 
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-top:1px solid var(--line);
-  padding-bottom:env(safe-area-inset-bottom,0px)}
+  padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 .nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--nav-h);color:var(--muted);text-decoration:none;font-size:12px;font-weight:600}
 .nav a .ic{font-size:20px;line-height:1}
 .nav a[aria-current="page"]{color:var(--acc)}
 
 @media (min-width:760px){
-  .nav{position:sticky;top:65px;bottom:auto;width:calc(100% - 32px);max-width:var(--w);margin:12px auto 0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+  .nav{position:sticky;top:calc(65px + env(safe-area-inset-top,0px));bottom:auto;width:calc(100% - var(--gl) - var(--gr));
+    max-width:var(--w);margin:12px auto 0;padding:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
   .nav a{min-height:48px;flex-direction:row;gap:8px;font-size:14px}
-  main{padding-bottom:48px}
-  .savebar{left:50%;right:auto;bottom:12px;transform:translateX(-50%);width:calc(100% - 32px);max-width:var(--w);
+  main{padding-bottom:calc(48px + env(safe-area-inset-bottom,0px))}
+  .savebar{left:50%;right:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
+    width:calc(100% - var(--gl) - var(--gr));max-width:var(--w);
     border:1px solid var(--line);border-radius:var(--r);box-shadow:0 4px 18px rgba(0,0,0,.14)}
   .savebar .sb-in{padding-left:14px;padding-right:10px}
-  .sb-space{height:56px}
+  .sb-space{height:calc(56px + env(safe-area-inset-bottom,0px))}
 }
 </style>
 </head>
@@ -534,6 +547,10 @@ var CALC = (/*CALC*/function(){
       price:price ? str(price) : null, amount:toKop(cons ? mul(cons, price) : price)};
   }
 
+  /* -> {id, name, type, unit, status, amount, lines, issues, none?, regs?}
+     none: an optional manual service without an amount (not charged, amount 0).
+     regs (meter): each active register {id, name, status, cons} — cons (exact string, the old meter's remainder included)
+     as soon as both readings are known, even if the month is otherwise incomplete; null when missing or the register has an error. */
   function calcService(ix, svc, m){
     var res = {id:svc.id, name:svc.name || svc.id, type:svc.type, unit:svc.unit || "", status:STATUS.OK, amount:null, lines:[], issues:[]};
     function issue(level, msg, reg){res.issues.push({level:level, service:svc.id, reg:reg ? reg.id : null, msg:msg});}
@@ -546,7 +563,9 @@ var CALC = (/*CALC*/function(){
       else res.lines.push(line("fixed", null, null, null, null, fp));
     }else if(svc.type === "manual"){
       var v = mo && mo.man ? mo.man[svc.id] : undefined;
-      if(!present(v))issue("missing", "не внесено суму");
+      /* optional (e.g. paid once a year): no amount = not charged this month, amount 0, the month stays complete */
+      if(!present(v) && svc.optional === true)res.none = true;
+      else if(!present(v))issue("missing", "не внесено суму");
       else if(!dec(v))issue("error", "некоректна сума");
       else res.lines.push(line("manual", null, null, null, null, dec(v)));
     }else if(svc.type === "meter"){
@@ -554,15 +573,18 @@ var CALC = (/*CALC*/function(){
       if(!t)issue("error", "немає тарифу на " + m);
       var regs = (svc.regs || []).filter(function(r){return isActive(r, m);});
       if(!regs.length)issue("error", "немає активних лічильників");
+      res.regs = [];
       regs.forEach(function(reg){
-        var r = regMonth(ix, svc, reg, m);
-        if(r.missing){issue("missing", "не внесено показник «" + (reg.name || reg.id) + "»", reg);return;}
-        if(r.err){issue("error", (reg.name || reg.id) + ": " + r.err, reg);return;}
+        var r = regMonth(ix, svc, reg, m), rs = {id:reg.id, name:reg.name || reg.id, status:STATUS.OK, cons:null};
+        res.regs.push(rs);
+        if(r.missing){rs.status = STATUS.MISSING;issue("missing", "не внесено показник «" + (reg.name || reg.id) + "»", reg);return;}
+        if(r.err){rs.status = STATUS.ERROR;issue("error", (reg.name || reg.id) + ": " + r.err, reg);return;}
+        rs.cons = str(r.total);
         var sp = spike(ix, svc, reg, m, r.total);
         if(sp)issue("warning", (reg.name || reg.id) + ": споживання " + str(r.total) + " більше ніж удвічі перевищує середнє " + (Math.round(sp.avg * 1000) / 1000) + " за " + sp.n + " попер. міс.", reg);
         if(!t)return;
         var price = priceOf(t, reg.id);
-        if(!price){issue("error", "немає ціни для «" + (reg.name || reg.id) + "»", reg);return;}
+        if(!price){rs.status = STATUS.ERROR;rs.cons = null;issue("error", "немає ціни для «" + (reg.name || reg.id) + "»", reg);return;}
         res.lines.push(line("meter", reg, r.prev, r.cur, r.cons, price));
         if(r.old)res.lines.push(line("old", reg, r.old.prev, r.old.cur, r.old.cons, price));
       });
@@ -840,6 +862,8 @@ var DATA = (/*DATA*/function(CALC){
         if(!isObj(s)){add(sw, "має бути обʼєктом");return;}
         id(s, sw, svcIds, "послуги");
         if(!TYPES[s.type])add(sw, "невідомий тип послуги " + q(s.type) + " (fixed, meter або manual)");
+        if(s.optional !== undefined && typeof s.optional !== "boolean")add(sw, "optional має бути true або false");
+        else if(s.optional === true && s.type !== "manual")add(sw, "optional можливий лише для послуги manual");
         period(s, sw);
         var regIds = {}, regs = s.type === "meter" ? list(s.regs, sw, "regs", true) : [];
         if(s.type === "meter" && Array.isArray(s.regs) && !s.regs.length)add(sw, "немає жодного лічильника (regs)");
@@ -977,7 +1001,11 @@ var ENTRY = (/*ENTRY*/function(CALC){
      kind "recon": a bill per active service, plus services already billed this month. */
   function fields(addr, m, kind){
     var out = [], seen = {}, svcs = addr && Array.isArray(addr.services) ? addr.services.filter(isObj) : [];
-    function push(f, svc, reg, id){var x = {k:key(f, id || svc.id, reg && reg.id), f:f, s:id || svc.id, g:reg ? reg.id : undefined, svc:svc, reg:reg || null};out.push(x);seen[x.s] = true;}
+    function push(f, svc, reg, id){
+      var x = {k:key(f, id || svc.id, reg && reg.id), f:f, s:id || svc.id, g:reg ? reg.id : undefined, svc:svc, reg:reg || null};
+      if(f === "man")x.opt = svc.optional === true; // optional: may stay empty (not charged)
+      out.push(x);seen[x.s] = true;
+    }
     svcs.forEach(function(s){
       if(!CALC.isActive(s, m))return;
       if(kind === "recon")push("bill", s);
@@ -1265,21 +1293,23 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
     return {id:"r1", name:present(text(spec.regName)) ? name(spec.regName, "лічильника") : "Лічильник", from:from,
       starts:[{from:from, start:number(spec.start, "start", "", true)}]};
   }
-  /* spec: {name, type, unit?, acc?, from, price (fixed, meter), regName?, start (meter)} -> new service id */
+  /* spec: {name, type, unit?, acc?, from, price (fixed, meter), regName?, start (meter), optional? (manual)} -> new service id */
   function addService(data, aid, spec){
     var a = getAddr(data, aid), arr = list(a, "services");
     if(!TYPES[spec.type])throw fail("Виберіть тип послуги.");
     var s = {id:newId(arr, "s"), name:name(spec.name), type:spec.type}, unit = text(spec.unit), acc = text(spec.acc);
     if(unit)s.unit = unit;
     if(acc)s.acc = acc;
+    if(spec.optional && s.type === "manual")s.optional = true;
     s.from = month(spec.from, "Діє з");
     if(s.type !== "manual")s.tariffs = [{from:s.from, price:number(spec.price, "price", "", true)}];
     if(s.type === "meter")s.regs = [firstReg(spec, s.from)];
     arr.push(s);
     return s.id;
   }
-  /* patch: any of {name, unit, acc, from}; an empty unit or acc removes it. Moving `from` earlier also moves the first tariff
-     and the meters that started together with the service (else they would not cover the new start). */
+  /* patch: any of {name, unit, acc, from, optional}; an empty unit or acc removes it, so does optional false.
+     Moving `from` earlier also moves the first tariff and the meters that started together with the service
+     (else they would not cover the new start). */
   function editService(data, aid, sid, patch){
     var s = getSvc(getAddr(data, aid), sid);
     if(patch.name !== undefined)s.name = name(patch.name);
@@ -1288,6 +1318,10 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
       var v = text(patch[k]);
       if(v)s[k] = v;else delete s[k];
     });
+    if(patch.optional !== undefined){
+      if(patch.optional && s.type !== "manual")throw fail("Необовʼязковою може бути лише послуга, суму якої вносите вручну.");
+      if(patch.optional)s.optional = true;else delete s.optional;
+    }
     if(patch.from === undefined)return;
     var f = month(patch.from, "Діє з"), old = s.from;
     if(CALC.isMonth(s.to) && f >= s.to)throw fail("Початок має бути раніше за місяць вимкнення (" + s.to + ").");
@@ -1312,6 +1346,7 @@ var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
     if(u.length)throw fail("Тип послуги " + q(nm(s)) + " можна змінити, лише поки в неї немає даних (є за " + span(u) + ").");
     if(type === "manual"){delete s.tariffs;delete s.regs;}
     else{
+      delete s.optional;
       var ts = Array.isArray(s.tariffs) ? s.tariffs : [];
       var shared = ts.length > 0 && ts.every(function(t){return isObj(t) && !isObj(t.price);});
       if(!shared || present(text(spec.price)))s.tariffs = [{from:s.from, price:number(spec.price, "price", "", true)}];
@@ -1538,7 +1573,8 @@ var SHARE = (/*SHARE*/function(CALC){
 
   /* One complete, error-free month -> {v, address, m, month, rows:[{name, prev, cur, diff, price, amount}], total}.
      One row per meter register (with the register's name if the service has several), the old meter's row in a
-     replacement month, one row per fixed or manual service (prev/cur/diff/price null). Amounts in kopecks.
+     replacement month, one row per fixed or manual service (prev/cur/diff/price null); an optional manual service
+     with no amount is omitted. Amounts in kopecks.
      Otherwise throws Error (kind "notready") with the reason. */
   function buildShare(addr, m){
     if(!addr || typeof addr !== "object" || !CALC.isMonth(m))throw fail("notready", "Немає місяця, який можна надіслати.");
@@ -1566,6 +1602,8 @@ var SHARE = (/*SHARE*/function(CALC){
         rows.push({name:name, prev:l.prev, cur:l.cur, diff:l.cons, price:l.price, amount:l.amount});
       });
     });
+    /* an optional service with no amount has no lines, so it is left out */
+    if(!rows.length)throw fail("notready", "Цього місяця нічого не нараховано.");
     return {v:V, address:String(addr.name || addr.id || ""), m:m, month:monthName(m), rows:rows, total:c.total};
   }
   /* why the month cannot be shared, or null */
@@ -1730,15 +1768,24 @@ var HISTORY = (/*HISTORY*/function(CALC){
   }
 
   /* One month, reduced from CALC.calcMonth.
-     -> {m, status, total, warn, services:[{id, name, type, unit, status, amount, cons, regs:[{id, name, cons}]}]}
-     amount: kopecks or null; cons (meter only, exact decimal string): all registers together, the old meter's remainder
-     in a replacement month included; regs: per active register. cons and regs are null unless the service is complete. */
+     -> {m, status, total, warn, services:[{id, name, type, unit, status, amount, none, cons, regs:[{id, name, cons}], known, lack}]}
+     amount: kopecks or null; none: an optional service not charged this month (amount 0);
+     cons (meter only, exact decimal string): all registers together, the old meter's remainder in a replacement month included;
+     regs: per active register. cons and regs are null unless the service is complete.
+     known / lack (meter only, for the consumption chart): registers whose consumption is known ({id, name, cons}) even if the
+     month is incomplete, and the rest ({id, name, status} — missing reading or an error of that register). */
   function month(addr, m){
     var c = CALC.calcMonth(addr, m);
     return {m:m, status:c.status, total:c.total, warn:c.issues.some(function(x){return x.level === "warning";}),
       services:c.services.map(function(s){
-        var out = {id:s.id, name:s.name, type:s.type, unit:s.unit, status:s.status, amount:s.amount, cons:null, regs:null};
-        if(s.type !== "meter" || s.amount === null)return out;
+        var out = {id:s.id, name:s.name, type:s.type, unit:s.unit, status:s.status, amount:s.amount, none:!!s.none, cons:null, regs:null};
+        if(s.type !== "meter")return out;
+        out.known = [];out.lack = [];
+        (s.regs || []).forEach(function(r){
+          if(r.cons !== null)out.known.push({id:r.id, name:r.name, cons:r.cons});
+          else out.lack.push({id:r.id, name:r.name, status:r.status});
+        });
+        if(s.amount === null)return out;
         var sum = ZERO, regs = [], byId = {};
         s.lines.forEach(function(l){
           if(l.kind !== "meter" && l.kind !== "old")return;
@@ -1755,6 +1802,7 @@ var HISTORY = (/*HISTORY*/function(CALC){
   /* Adds a complete month's services into a year's per-service totals (map by id, list in first-seen order). */
   function accumulate(acc, mo){
     mo.services.forEach(function(s){
+      if(s.none)return; // not charged this month: not a month of this service
       var a = acc.map[s.id];
       if(!a){a = acc.map[s.id] = {id:s.id, name:s.name, type:s.type, unit:s.unit, amount:0, cons:null, regs:null, months:0, _r:{}};acc.list.push(a);}
       a.amount += s.amount;a.months++;
@@ -1797,22 +1845,30 @@ var HISTORY = (/*HISTORY*/function(CALC){
     })};
   }
 
-  /* Meter services that have consumption in at least one complete month (the consumption chart's choices). */
-  function meterServices(h){
+  /* Meter services with known consumption in at least one month of `months` (default: all) — the consumption chart's choices. */
+  function meterServices(h, months){
     return h.services.filter(function(s){
-      return s.type === "meter" && h.months.some(function(mo){
-        return mo.total !== null && mo.services.some(function(x){return x.id === s.id && x.cons !== null;});
+      return s.type === "meter" && (months || h.months).some(function(mo){
+        return mo.services.some(function(x){return x.id === s.id && x.known && x.known.length > 0;});
       });
     });
   }
 
   /* Consumption of one meter service per month, for the chart: one entry per month of `months` (default: all of h.months).
-     -> [{m, status, active, ok, cons:number|null, regs:{regId: number}}] — ok: the month is complete (else no bar). */
+     A register counts as soon as both its readings are known, even if the month is incomplete (e.g. a manual amount is
+     missing); a register with an error is left out.
+     -> [{m, status, active, ok, full, cons:number|null, regs:{regId: number}, lack:[{id, name, status}]}]
+     ok: some consumption is known (a bar); full: every active register is known; status: готово when full, else помилка if
+     a register has an error, else не заповнено (inactive service: the month's status). */
   function consumption(h, sid, months){
     return (months || h.months).map(function(mo){
-      var s = mo.services.filter(function(x){return x.id === sid;})[0], ok = !!s && mo.total !== null && s.cons !== null, regs = {};
-      if(ok)s.regs.forEach(function(r){regs[r.id] = Number(r.cons);});
-      return {m:mo.m, status:mo.status, active:!!s, ok:ok, cons:ok ? Number(s.cons) : null, regs:regs};
+      var s = mo.services.filter(function(x){return x.id === sid;})[0], regs = {}, sum = null;
+      if(!s || !s.known)return {m:mo.m, status:s ? s.status : mo.status, active:!!s, ok:false, full:false, cons:null, regs:regs, lack:[]};
+      s.known.forEach(function(r){regs[r.id] = Number(r.cons);sum = sum ? D.add(sum, D.dec(r.cons)) : D.dec(r.cons);});
+      var full = !s.lack.length && s.known.length > 0;
+      var st = full ? CALC.STATUS.OK : s.lack.some(function(r){return r.status === CALC.STATUS.ERROR;}) ? CALC.STATUS.ERROR
+        : s.lack.length ? CALC.STATUS.MISSING : s.status;
+      return {m:mo.m, status:st, active:true, ok:sum !== null, full:full, cons:sum ? Number(D.str(sum)) : null, regs:regs, lack:s.lack};
     });
   }
 
@@ -1842,6 +1898,11 @@ var HISTORY = (/*HISTORY*/function(CALC){
   function setTheme(t){
     try{if(t === "auto")localStorage.removeItem(THEME_KEY);else localStorage.setItem(THEME_KEY, t);}catch(e){}
     if(t === "auto")root.removeAttribute("data-theme");else root.setAttribute("data-theme", t);
+    /* browser and status bar tint: the page background of the theme (auto: each meta keeps its own scheme) */
+    Array.prototype.forEach.call(document.querySelectorAll('meta[name="theme-color"]'), function(mt){
+      var dark = t === "dark" || (t === "auto" && /dark/.test(mt.getAttribute("media") || ""));
+      mt.setAttribute("content", dark ? "#0F141C" : "#F1F3F7");
+    });
     btn.textContent = THEME_LABEL[t];
     btn.setAttribute("aria-label", "Тема: " + THEME_LABEL[t].replace(/^\S+\s/, "").toLowerCase() + ". Натисніть, щоб змінити");
   }
@@ -2197,7 +2258,7 @@ var HISTORY = (/*HISTORY*/function(CALC){
           var p = CALC.prevReading(addr, s.id, f.g, m);
           if(p && p.err)sub = el("span", {"class":"lv-error"}, "Попередній: " + p.err);
           else if(p)sub = "Попередній: " + fmt(p.value) + (p.m ? " (" + monthName(p.m) + ")" : p.newMeter ? " (початковий нового лічильника)" : " (початковий)");
-        }else{label = "Сума, грн";sub = "Вноситься вручну";}
+        }else{label = "Сума, грн";sub = f.opt ? "Необовʼязкова: порожнє поле — не нараховано" : "Вноситься вручну";}
         var x = fldN[f.k] = {f:f, inp:numInput(st, f, (s.name || s.id) + ": " + label), det:el("div", {"class":"det num"}), msg:el("div", {"class":"fmsg", id:uid()})};
         x.inp.setAttribute("aria-describedby", x.msg.id);
         card.appendChild(el("div", {"class":"fr"}, [el("div", null, [el("div", {"class":"lab"}, label), el("div", {"class":"sub num"}, sub)]), x.inp, x.det, x.msg]));
@@ -2222,7 +2283,8 @@ var HISTORY = (/*HISTORY*/function(CALC){
         var n = svcN[sv.id];
         if(!n)return;
         n.amt.textContent = "";
-        n.amt.appendChild(sv.amount !== null ? document.createTextNode(CALC.money(sv.amount) + " грн") : status(sv.status));
+        n.amt.appendChild(sv.none ? el("span", {"class":"muted small"}, "не нараховано") :
+          sv.amount !== null ? document.createTextNode(CALC.money(sv.amount) + " грн") : status(sv.status));
         var own = [];
         sv.issues.forEach(function(x){
           var k = keyOf(sv, x);
@@ -2259,7 +2321,7 @@ var HISTORY = (/*HISTORY*/function(CALC){
   /* ---- Історія: charts «Суми» and «Споживання», then years (newest first) with their months ----
      Everything comes from HISTORY.build (sums count complete months only). Charts are plain SVG drawn at the card's width,
      so they are drawn only while the tab is visible, and again when the width changes. */
-  var hist = {all:false, svc:{}, open:{}, draw:null, host:null, w:0};
+  var hist = {year:{}, svc:{}, open:{}, draw:null, host:null, w:0};
   var MON3 = ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"];
   function kCls(slot){return "k" + (slot >= 0 && slot < 8 ? slot : 8);} // slots past the 8th share the grey «Інші»
   function monthsOfN(n){return n % 10 === 1 && n % 100 !== 11 ? "місяця" : "місяців";}
@@ -2281,11 +2343,26 @@ var HISTORY = (/*HISTORY*/function(CALC){
     if(!h.months.length){box.appendChild(el("div", {"class":"card muted"}, "Для цієї адреси ще немає показників."));return;}
     var meta = {};
     h.services.forEach(function(s){meta[s.id] = s;});
+    /* the year chips drive everything below: charts, the summary and the month list. Default: this year, else the latest one */
+    var years = h.years.map(function(Y){return Y.year;}), sel = hist.year[addr.id];
+    if(sel !== "all" && years.indexOf(sel) < 0){var cy = todayMonth().slice(0, 4);sel = years.indexOf(cy) >= 0 ? cy : years[years.length - 1];}
+    var picked = sel === "all" ? h.years : h.years.filter(function(Y){return Y.year === sel;});
+    var shown = [];
+    picked.forEach(function(Y){shown = shown.concat(Y.months);});
+    if(years.length > 1){
+      var chips = el("div", {"class":"chips", role:"group", "aria-label":"Рік"});
+      years.slice().reverse().concat(["all"]).forEach(function(y){
+        var b = el("button", {"class":"chip", type:"button", "aria-pressed":String(y === sel)}, y === "all" ? "Усі" : y);
+        b.addEventListener("click", function(){if(y !== sel){hist.year[addr.id] = y;renderHistory(addr);}});
+        chips.appendChild(b);
+      });
+      box.appendChild(chips);
+    }
     var charts = el("div", {"class":"stack"});
     box.appendChild(charts);
-    h.years.slice().reverse().forEach(function(Y){box.appendChild(yearCard(addr, Y, meta));});
+    picked.slice().reverse().forEach(function(Y){box.appendChild(yearCard(addr, Y, meta));});
     hist.host = charts;
-    hist.draw = function(){drawCharts(charts, addr, h, meta);};
+    hist.draw = function(){drawCharts(charts, addr, h, meta, shown);};
     drawHistory();
   }
 
@@ -2296,7 +2373,7 @@ var HISTORY = (/*HISTORY*/function(CALC){
     return el("div", {"class":"bd-r"}, [
       el("div", {"class":"nm"}, [el("span", {"class":"sw " + kCls(s ? s.slot : -1), "aria-hidden":"true"}), el("span", null, x.name)]),
       el("div", {"class":"cs num"}, x.cons !== null ? fmt(x.cons) + unit : ""),
-      el("div", {"class":"am num"}, x.amount !== null ? CALC.money(x.amount) : status(x.status)),
+      el("div", {"class":"am num"}, x.none ? el("span", {"class":"muted small"}, "не нараховано") : x.amount !== null ? CALC.money(x.amount) : status(x.status)),
       regs ? el("div", {"class":"rg num"}, regs) : null]);
   }
 
@@ -2323,7 +2400,7 @@ var HISTORY = (/*HISTORY*/function(CALC){
     link.addEventListener("click", function(){ui.month = mo.m;renderEntry();});
     var panel = el("div", {"class":"mpanel", id:id}, [
       el("div", {"class":"bd"}, mo.services.map(function(x){return bdRow(x, meta);})),
-      mo.total === null ? el("p", {"class":"note"}, "Місяць не входить у суми за рік і в графіки.") : null,
+      mo.total === null ? el("p", {"class":"note"}, "Місяць не входить у суми за рік і в графік «Суми».") : null,
       el("div", {"class":"row small"}, link)]);
     panel.hidden = !open;
     b.addEventListener("click", function(){
@@ -2332,22 +2409,12 @@ var HISTORY = (/*HISTORY*/function(CALC){
     return el("div", {"class":"mrow"}, [b, panel]);
   }
 
-  function drawCharts(host, addr, h, meta){
+  function drawCharts(host, addr, h, meta, shown){
     host.textContent = "";hist.w = host.clientWidth;
-    var shown = hist.all ? h.months : h.months.slice(-12);
-    if(h.months.length > 12){
-      var seg = el("div", {"class":"seg2", role:"group", "aria-label":"Період графіків"});
-      [[false, "12 місяців"], [true, "Усі (" + h.months.length + ")"]].forEach(function(o){
-        var b = el("button", {type:"button", "aria-pressed":String(hist.all === o[0])}, o[1]);
-        b.addEventListener("click", function(){if(hist.all !== o[0]){hist.all = o[0];drawHistory();}});
-        seg.appendChild(b);
-      });
-      host.appendChild(el("div", {"class":"row"}, seg));
-    }
     var amountCard = el("section", {"class":"card", "aria-labelledby":uid()});
     host.appendChild(amountCard);
     amountsChart(amountCard, h, shown, meta);
-    var meters = HISTORY.meterServices(h);
+    var meters = HISTORY.meterServices(h, shown);
     if(meters.length){
       var consCard = el("section", {"class":"card"});
       host.appendChild(consCard);
@@ -2355,12 +2422,12 @@ var HISTORY = (/*HISTORY*/function(CALC){
     }
   }
 
-  function glyphNote(bars){
-    var miss = bars.some(function(b){return b.active && !b.segs && b.status === CALC.STATUS.MISSING;});
-    var err = bars.some(function(b){return b.active && !b.segs && b.status === CALC.STATUS.ERROR;});
+  function glyphNote(bars, tail){
+    function marked(b){return b.active && (!b.segs || b.partial);}
+    var miss = bars.some(function(b){return marked(b) && b.status === CALC.STATUS.MISSING;});
+    var err = bars.some(function(b){return marked(b) && b.status === CALC.STATUS.ERROR;});
     if(!miss && !err)return null;
-    return el("p", {"class":"note ch-note"}, (miss ? "? — не заповнено" : "") + (miss && err ? ", " : "") + (err ? "! — помилка" : "") +
-      ": такі місяці не входять у графік і суми.");
+    return el("p", {"class":"note ch-note"}, (miss ? "? — не заповнено" : "") + (miss && err ? ", " : "") + (err ? "! — помилка" : "") + tail);
   }
   function legend(items){
     var seen = {};
@@ -2381,13 +2448,13 @@ var HISTORY = (/*HISTORY*/function(CALC){
       b.valueText = CALC.money(mo.total) + " грн";
       b.segs = used.map(function(s){
         var x = mo.services.filter(function(v){return v.id === s.id;})[0];
-        return x ? {k:kCls(s.slot), v:Math.max(x.amount, 0) / 100, name:s.name, text:CALC.money(x.amount)} : null;
+        return x && !x.none ? {k:kCls(s.slot), v:Math.max(x.amount, 0) / 100, name:s.name, text:CALC.money(x.amount)} : null;
       }).filter(Boolean);
       return b;
     });
     if(used.length > 1)card.appendChild(legend(used.map(function(s){return {k:kCls(s.slot), name:s.name};})));
-    card.appendChild(chart({bars:bars, unit:"грн", label:"Суми по місяцях, грн", tick:tickText}, card));
-    var gn = glyphNote(bars);
+    card.appendChild(chart({bars:bars, unit:"грн", label:"Суми по місяцях, грн", tick:tickText, noBar:"Не входить у суми"}, card));
+    var gn = glyphNote(bars, ": такі місяці не входять у графік і суми.");
     if(gn)card.appendChild(gn);
   }
 
@@ -2411,17 +2478,20 @@ var HISTORY = (/*HISTORY*/function(CALC){
     var regs = s.regs.filter(function(r){return pts.some(function(p){return p.ok && p.regs[r.id] !== undefined;});});
     var bars = pts.map(function(p){
       var b = {m:p.m, status:p.status, active:p.active, segs:null, valueText:p.active ? p.status : "послуга не діяла"};
+      /* a bar as soon as some register's consumption is known; the registers still lacking are named in the tooltip */
+      if(p.lack.length && (p.ok || p.lack.length > 1))b.extra = p.lack.map(function(r){return (r.name || r.id) + " — " + r.status;}).join("; ");
       if(!p.ok)return b;
+      if(!p.full)b.partial = true; // marked above the bar like a month without one
       b.valueText = fmt(String(p.cons)) + u;
       b.segs = regs.filter(function(r){return p.regs[r.id] !== undefined;}).map(function(r){
         return {k:kCls(r.slot), v:p.regs[r.id], name:r.name, text:fmt(String(p.regs[r.id])) + u};
       });
-      if(regs.length < 2)b.segs.forEach(function(x){x.name = null;}); // one register: the total says it all
+      if(regs.length < 2 && p.full)b.segs.forEach(function(x){x.name = null;}); // one register: the total says it all
       return b;
     });
     if(regs.length > 1)card.appendChild(legend(regs.map(function(r){return {k:kCls(r.slot), name:r.name};})));
     card.appendChild(chart({bars:bars, unit:unit, label:"Споживання «" + s.name + "» по місяцях" + (unit ? ", " + unit : ""), tick:tickText}, card));
-    var gn = glyphNote(bars);
+    var gn = glyphNote(bars, ": стовпчик показує лише лічильники, для яких відомі обидва показники.");
     if(gn)card.appendChild(gn);
   }
 
@@ -2456,7 +2526,9 @@ var HISTORY = (/*HISTORY*/function(CALC){
   /* Stacked bars in plain SVG, one per month: segments with a 2px surface gap, rounded top, months below, value ticks on a fixed
      axis at the left. Too many months for the width → the plot scrolls sideways and starts at the latest month.
      Hover, tap or keyboard focus (←/→, Home/End; Esc closes) shows a month's breakdown; each month also has an aria-label with it.
-     o: {bars:[{m, status, active, segs:[{k, v, name, text}] | null, valueText}], unit, label, tick(v)} */
+     o: {bars:[{m, status, active, segs:[{k, v, name, text}] | null, valueText, extra?, partial?}], unit, label, tick(v), noBar?}
+     extra: what a bar lacks (named in the tooltip); partial: a bar missing some of its parts gets ?/! above it;
+     noBar: tooltip line for an active month without a bar. */
   var activeChart = null;
   document.addEventListener("pointerdown", function(e){if(activeChart && !activeChart.node.contains(e.target))activeChart.hide();});
   function chart(o, card){
@@ -2490,6 +2562,8 @@ var HISTORY = (/*HISTORY*/function(CALC){
           g.appendChild(j === segs.length - 1 ? svgEl("path", {"class":s.k, d:topRounded(x, y1, bw, hh, 4)})
             : svgEl("rect", {"class":s.k, x:x, y:y1, width:bw, height:hh}));
         });
+        if(b.partial)g.appendChild(svgEl("text", {"class":b.status === CALC.STATUS.ERROR ? "gl-error" : "gl-missing", x:cx, y:Math.max(12, y(cum) - 5), "text-anchor":"middle"},
+          b.status === CALC.STATUS.ERROR ? "!" : "?"));
       }else if(b.active){
         var err = b.status === CALC.STATUS.ERROR;
         g.appendChild(svgEl("text", {"class":err ? "gl-error" : "gl-missing", x:cx, y:top + plotH - 4, "text-anchor":"middle"}, err ? "!" : "?"));
@@ -2501,7 +2575,8 @@ var HISTORY = (/*HISTORY*/function(CALC){
         plot.appendChild(svgEl("text", {"class":"yr", x:Math.min(Math.max(cx, 14), plotW - 14), y:top + plotH + 28, "text-anchor":"middle"}, b.m.slice(0, 4)));
     });
     o.bars.forEach(function(b, i){
-      var aria = monthName(b.m) + ": " + b.valueText + (b.segs && b.segs.length > 1 ? "; " + b.segs.map(function(s){return s.name + " " + s.text;}).join("; ") : "");
+      var aria = monthName(b.m) + ": " + b.valueText + (b.segs && b.segs.length > 1 ? "; " + b.segs.map(function(s){return s.name + " " + s.text;}).join("; ") : "") +
+        (b.extra ? (b.segs ? "; не враховано: " : "; ") + b.extra : "");
       var r = svgEl("rect", {"class":"hit", x:i * band, y:0, width:band, height:H, tabindex:i === n - 1 ? 0 : -1, role:"img", "aria-label":aria});
       plot.appendChild(r);hits.push(r);
     });
@@ -2527,7 +2602,8 @@ var HISTORY = (/*HISTORY*/function(CALC){
       if(b.segs && b.segs.some(function(s){return s.name;}))tip.appendChild(el("ul", null, b.segs.slice().reverse().map(function(s){
         return el("li", null, [el("span", {"class":"lk " + s.k}), el("b", {"class":"num"}, s.text), el("span", {"class":"n"}, s.name)]);
       })));
-      if(b.active && !b.segs)tip.appendChild(el("div", {"class":"t"}, "Не входить у суми"));
+      if(b.extra)tip.appendChild(el("div", {"class":"t"}, (b.segs ? "Не враховано: " : "") + b.extra));
+      if(b.active && !b.segs && o.noBar)tip.appendChild(el("div", {"class":"t"}, o.noBar));
       tip.hidden = false;
       var cx = axisW + i * band + band / 2 - scroll.scrollLeft, W = node.clientWidth, tw = tip.offsetWidth;
       var left = cx > W / 2 ? cx - bw / 2 - 8 - tw : cx + bw / 2 + 8;
@@ -2717,6 +2793,7 @@ var HISTORY = (/*HISTORY*/function(CALC){
       var srows = svcs.map(function(s, i){
         var sub = [TYPE_LABEL[s.type] || s.type];
         if(s.type === "meter")sub.push(plural((s.regs || []).length, "лічильник", "лічильники", "лічильників"));
+        if(s.type === "manual" && s.optional === true)sub.push("необовʼязкова");
         sub.push("з " + s.from);
         if(s.to)sub.push((s.to <= today ? "вимкнена з " : "до ") + s.to);
         return listRow([nameOf(s), s.to && s.to <= today ? el("span", {"class":"tag"}, "вимкнена") : null], sub.join(" · "),
@@ -2780,20 +2857,22 @@ var HISTORY = (/*HISTORY*/function(CALC){
       var uIn = txt("", {placeholder:"кВт·год, м³…"}), accIn = txt(""), fIn = monthIn(todayMonth()), prIn = numIn(""), rnIn = txt("Лічильник"), stIn = numIn("");
       var prF = fld("Ціна, грн", prIn), rnF = fld("Назва лічильника", rnIn, "Другий лічильник (ніч, гаряча вода) можна додати потім."),
         stF = fld("Початковий показник", stIn, "Показник лічильника на початку першого місяця.");
+      var optIn = el("input", {type:"checkbox"}), optF = optField(optIn);
       var pb = planBox(), out = msgP();
-      function spec(){return {name:nIn.value, type:tSel.value, unit:uIn.value, acc:accIn.value, from:fIn.value, price:prIn.value, regName:rnIn.value, start:stIn.value};}
+      function spec(){return {name:nIn.value, type:tSel.value, unit:uIn.value, acc:accIn.value, from:fIn.value, price:prIn.value, regName:rnIn.value, start:stIn.value,
+        optional:tSel.value === "manual" && optIn.checked};}
       function fn(d){return SETTINGS.addService(d, a.id, spec());}
       function upd(){
         var t = tSel.value;
-        prF.hidden = t === "manual";rnF.hidden = stF.hidden = t !== "meter";
+        prF.hidden = t === "manual";rnF.hidden = stF.hidden = t !== "meter";optF.hidden = t !== "manual";
         prF.firstChild.textContent = t === "fixed" ? "Ціна, грн на місяць" : "Ціна, грн за " + (clean(uIn.value) || "одиницю");
         pb.show(nIn.value.trim() ? planOf(fn) : null);
       }
       tSel.value = "fixed";
-      [nIn, tSel, uIn, accIn, fIn, prIn, rnIn, stIn].forEach(function(i){i.addEventListener("input", upd);i.addEventListener("change", upd);});
+      [nIn, tSel, uIn, accIn, fIn, prIn, rnIn, stIn, optIn].forEach(function(i){i.addEventListener("input", upd);i.addEventListener("change", upd);});
       box.appendChild(formCard(null, [el("div", {"class":"grid2"}, [fld("Назва", nIn), fld("Тип", tSel, "Фіксована — щомісяця та сама сума; за лічильником — за показниками; вручну — суму вносите щомісяця."),
         fld("Одиниця", uIn, "Необовʼязково"), fld("Особовий рахунок", accIn, "Необовʼязково"), fld("Діє з", fIn, "Перший місяць, з якого послуга рахується."),
-        prF, rnF, stF]), pb, el("div", {"class":"row"}, submitBtn("Додати послугу")), out], function(){
+        prF, rnF, stF, optF]), pb, el("div", {"class":"row"}, submitBtn("Додати послугу")), out], function(){
         commit(fn, SETTINGS.message("Нова послуга «" + clean(nIn.value) + "»", a), {out:out, done:function(id){return {view:"svc", addr:a.id, svc:id};}});
       }));
       upd();
@@ -2805,11 +2884,17 @@ var HISTORY = (/*HISTORY*/function(CALC){
 
       /* basics */
       var nIn = txt(s.name), uIn = txt(s.unit, {placeholder:"кВт·год, м³…"}), accIn = txt(s.acc), fIn = monthIn(s.from), pb = planBox(), out = msgP();
-      function edit(d){SETTINGS.editService(d, a.id, s.id, {name:nIn.value, unit:uIn.value, acc:accIn.value, from:fIn.value});}
-      function upd(){pb.show(fIn.value !== s.from ? planOf(edit) : null);}
-      fIn.addEventListener("input", upd);fIn.addEventListener("change", upd);
+      var manual = s.type === "manual", optIn = el("input", {type:"checkbox"}), wasOpt = s.optional === true;
+      optIn.checked = wasOpt;
+      function edit(d){
+        var patch = {name:nIn.value, unit:uIn.value, acc:accIn.value, from:fIn.value};
+        if(manual)patch.optional = optIn.checked;
+        SETTINGS.editService(d, a.id, s.id, patch);
+      }
+      function upd(){pb.show(fIn.value !== s.from || optIn.checked !== wasOpt ? planOf(edit) : null);}
+      fIn.addEventListener("input", upd);fIn.addEventListener("change", upd);optIn.addEventListener("change", upd);
       box.appendChild(formCard("Основне", [el("div", {"class":"grid2"}, [fld("Назва", nIn), fld("Одиниця", uIn, "Необовʼязково"),
-        fld("Особовий рахунок", accIn, "Необовʼязково"), fld("Діє з", fIn, "Перший місяць, з якого послуга рахується.")]),
+        fld("Особовий рахунок", accIn, "Необовʼязково"), fld("Діє з", fIn, "Перший місяць, з якого послуга рахується."), manual ? optField(optIn) : null]),
         pb, el("div", {"class":"row"}, submitBtn("Зберегти")), out], function(){
         commit(edit, SETTINGS.message("Послуга «" + clean(nIn.value) + "»", a), {out:out});
       }));
@@ -3027,6 +3112,12 @@ var HISTORY = (/*HISTORY*/function(CALC){
     });
     upd();
     return f;
+  }
+
+  /* «Необовʼязкова щомісяця» (manual services): a month without an amount is not charged and still complete */
+  function optField(input){
+    return el("div", {"class":"fld"}, [el("label", {"class":"chk"}, [input, "Необовʼязкова щомісяця"]),
+      el("span", {"class":"hint"}, "Напр., інтернет, який оплачуєте раз на рік: якщо суму не внесено, місяць усе одно заповнений, а послуга — «не нараховано».")]);
   }
 
   /* change of type: only while the service has no month data */

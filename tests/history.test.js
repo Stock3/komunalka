@@ -167,9 +167,12 @@ test("meterServices() and consumption() for the chart", function(){
   deq(HISTORY.meterServices(h).map(function(s){return s.id;}), ["el", "water"]);
   var c = HISTORY.consumption(h, "el");
   deq(c.map(function(x){return x.m;}), CALC.monthsOf(fixture()));
-  deq(c[1], {m:"2025-12", status:S.OK, active:true, ok:true, cons:150, regs:{day:100, night:50}});
-  eq(c[3].ok, false, "incomplete month: no bar");eq(c[3].cons, null);
-  eq(c[4].ok, false, "error month: no bar");
+  deq(c[1], {m:"2025-12", status:S.OK, active:true, ok:true, full:true, cons:150, regs:{day:100, night:50}, lack:[]});
+  /* 2026-02: the month is incomplete (no manual amount), but both electricity readings are known */
+  deq(c[3], {m:"2026-02", status:S.OK, active:true, ok:true, full:true, cons:140, regs:{day:100, night:40}, lack:[]});
+  /* 2026-03: «День» is below the previous reading (error) and is left out; «Ніч» is still shown */
+  deq(c[4], {m:"2026-03", status:S.ERROR, active:true, ok:true, full:false, cons:20, regs:{night:20},
+    lack:[{id:"day", name:"День", status:S.ERROR}]});
   var later = fixture();
   later.services[2].to = "2026-03";
   later.months[4].r.water = undefined;later.months[5].r.water = undefined;
@@ -177,6 +180,64 @@ test("meterServices() and consumption() for the chart", function(){
   eq(c[4].active, false);eq(c[5].active, false);
   var only = HISTORY.consumption(h, "water", h.months.slice(-2));
   deq(only.map(function(x){return x.m;}), ["2026-03", "2026-04"]);
+});
+
+test("consumption chart: a register shows as soon as both readings are known; money stays complete-only", function(){
+  var a = fixture();
+  a.months[5].r.el = {day:1500};                // 2026-04: «Ніч» not entered yet
+  a.months.push({m:"2026-05", r:{water:{hot:19, cold:10}}}); // nothing for electricity, no manual amount
+  var h = HISTORY.build(a), c = HISTORY.consumption(h, "el");
+  var apr = c[5], may = c[6];
+  eq(mon(h, "2026-04").total, null, "the month is incomplete");
+  deq(apr, {m:"2026-04", status:S.MISSING, active:true, ok:true, full:false, cons:150, regs:{day:150},
+    lack:[{id:"night", name:"Ніч", status:S.MISSING}]});
+  deq([may.ok, may.cons, may.status], [false, null, S.MISSING], "no readings at all: no bar");
+  var w = HISTORY.consumption(h, "water")[6];
+  deq([w.ok, w.full, w.cons], [true, true, 2], "water is complete in an incomplete month");
+  /* sums: only complete months, as before */
+  var y = year(h, "2026");
+  eq(y.filled, 1);eq(y.total, 209050);
+  eq(byId(y.services, "el").cons, "140", "the year breakdown counts complete months only");
+});
+
+test("consumption chart: a register without a price is left out; no tariff at all still shows readings", function(){
+  var a = fixture();
+  a.services[1].tariffs[1].price = {day:5};     // from 2026-01 «Ніч» has no price → error for that register
+  var c = HISTORY.consumption(HISTORY.build(a), "el")[2];
+  deq([c.ok, c.full, c.status, c.regs], [true, false, S.ERROR, {day:100}]);
+  var b = meterAddr({"2024-01":10, "2024-02":30}, [{from:"2024-01", start:0}]);
+  b.services[0].tariffs = [{from:"2024-02", price:10}];
+  var h = HISTORY.build(b);
+  eq(mon(h, "2024-01").status, S.ERROR);
+  deq(HISTORY.consumption(h, "x")[0].regs, {r1:10}, "the readings are fine, only the price is unknown");
+  deq(HISTORY.meterServices(h).map(function(s){return s.id;}), ["x"]);
+});
+
+test("meterServices(): any month with known consumption counts; limited to the months shown", function(){
+  var b = meterAddr({"2024-01":10}, [{from:"2024-01", start:0}]);
+  b.services.push({id:"m", name:"Вручну", type:"manual", from:"2024-01"});
+  var h = HISTORY.build(b);
+  eq(mon(h, "2024-01").total, null);
+  deq(HISTORY.meterServices(h).map(function(s){return s.id;}), ["x"], "incomplete month, consumption known");
+  b.months.push({m:"2025-01", man:{m:10}});
+  h = HISTORY.build(b);
+  deq(HISTORY.meterServices(h, year(h, "2025").months), [], "no readings in that year");
+});
+
+test("optional manual service: not charged months are complete, amount 0, left out of the year's breakdown", function(){
+  var a = fixture();
+  a.services[3].optional = true;
+  var h = HISTORY.build(a), feb = mon(h, "2026-02"), net = byId(feb.services, "net");
+  eq(feb.status, S.OK);eq(feb.total, CALC.calcMonth(a, "2026-02").total);
+  deq([net.none, net.amount, net.status], [true, 0, S.OK]);
+  eq(byId(mon(h, "2026-01").services, "net").none, false);
+  var y = year(h, "2026"), yn = byId(y.services, "net");
+  eq(y.filled, 3);
+  eq(yn.months, 2, "January and April only");eq(yn.amount, 25050 + 20000);
+  eq(y.services.reduce(function(x, s){return x + s.amount;}, 0), y.total);
+  a.months.forEach(function(mo){delete mo.man;});
+  h = HISTORY.build(a);
+  eq(byId(year(h, "2025").services, "net"), undefined, "never charged: not in the breakdown");
 });
 
 test("no data: empty history", function(){

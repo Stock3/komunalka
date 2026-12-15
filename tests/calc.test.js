@@ -217,6 +217,33 @@ test("incomplete month: total null, status «не заповнено»", functio
   // month not in data at all
   eq(CALC.calcMonth(fixtureA(), "2024-09").total, null);
 });
+test("optional manual service: no amount = not charged (0), the month stays complete", function(){
+  var a = fixtureA();a.services[3].optional = true;delete a.months[1].man;
+  var feb = CALC.calcMonth(a, "2024-02"), net = svc(feb, "net");
+  eq(feb.status, S.OK);
+  deq([net.status, net.amount, net.none, net.lines.length, net.issues.length], [S.OK, 0, true, 0, 0]);
+  eq(feb.total, CALC.calcMonth(fixtureA(), "2024-02").total - 20000);
+  /* an amount, 0 included, is charged as usual */
+  var mar = svc(CALC.calcMonth(a, "2024-03"), "net");
+  deq([mar.amount, mar.none], [25050, undefined]);
+  a.months[1].man = {net:0};
+  deq([svc(CALC.calcMonth(a, "2024-02"), "net").amount, svc(CALC.calcMonth(a, "2024-02"), "net").none], [0, undefined]);
+  a.months[1].man = {net:"abc"};
+  eq(CALC.calcMonth(a, "2024-02").status, S.ERROR, "invalid text is still an error");
+  /* only optional === true counts */
+  var b = fixtureA();b.services[3].optional = "так";delete b.months[1].man;
+  eq(CALC.calcMonth(b, "2024-02").status, S.MISSING);
+});
+test("per-register consumption is known even when the month is incomplete; errors leave the register out", function(){
+  var c = CALC.calcMonth(fixtureA(), "2024-05"), el = svc(c, "el");
+  eq(c.status, S.MISSING);
+  deq(el.regs, [{id:"day", name:"День", status:S.OK, cons:"100"}, {id:"night", name:"Ніч", status:S.MISSING, cons:null}]);
+  var a = fixtureA();a.months[1].r.el.day = 1050;
+  deq(svc(CALC.calcMonth(a, "2024-02"), "el").regs.map(function(r){return r.status + ":" + r.cons;}), [S.ERROR + ":null", S.OK + ":60"]);
+  a = fixtureA();a.services[1].tariffs[0].price = {day:4.32};
+  deq(svc(CALC.calcMonth(a, "2024-02"), "el").regs.map(function(r){return r.status + ":" + r.cons;}), [S.OK + ":110", S.ERROR + ":null"], "no price for «Ніч»");
+  eq(svc(CALC.calcMonth(fixtureA(), "2024-02"), "rent").regs, undefined);
+});
 test("reading lower than previous → error, no negative sum", function(){
   var a = fixtureA();a.months[1].r.el.day = 1050;
   var c = CALC.calcMonth(a, "2024-02");

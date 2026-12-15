@@ -217,6 +217,18 @@ test("validate: unknown service type, missing tariffs", function(){
   d = fixture();d.addresses[0].services[0].tariffs[0].from = "2024-03";
   has(DATA.validate(d), /перший тариф діє з 2024-03, а послуга — з 2024-01/);
 });
+test("validate: optional is a boolean, for a manual service only", function(){
+  var d = fixture();d.addresses[0].services[2].optional = true;
+  deq(DATA.validate(d), []);
+  d.addresses[0].services[2].optional = false;
+  deq(DATA.validate(d), []);
+  d.addresses[0].services[2].optional = "так";
+  has(DATA.validate(d), /«Інтернет»: optional має бути true або false/);
+  d = fixture();d.addresses[0].services[0].optional = true;
+  has(DATA.validate(d), /«Оренда»: optional можливий лише для послуги manual/);
+  d.addresses[0].services[0].optional = false;
+  deq(DATA.validate(d), []);
+});
 test("validate: tariffs must be sorted, prices must be numbers", function(){
   var d = fixture();d.addresses[0].services[1].tariffs.reverse();
   has(DATA.validate(d), /тарифи не впорядковані за датою \(2024-06 стоїть перед 2024-01\)/);
