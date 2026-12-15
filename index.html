@@ -63,9 +63,9 @@ a{color:var(--acc)}
 .form{display:flex;flex-direction:column;gap:14px}
 .card.form > * + *{margin-top:0}
 .fld{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
-.fld input{font-weight:400}
+.fld input,.fld select{font-weight:400}
 input,select{font:inherit;color:inherit;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px;width:100%}
-input[type="checkbox"]{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--acc)}
+input[type="checkbox"],input[type="radio"]{width:20px;height:20px;flex:0 0 auto;min-height:0;margin:0;accent-color:var(--acc)}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 16px;min-height:44px;font-weight:600}
 .btn.primary{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
 .btn:disabled{opacity:.55;cursor:default}
@@ -146,6 +146,30 @@ input.is-warn{border-color:var(--warn)}
   .rc-head + .rc{border-top:1px solid var(--line);padding-top:10px}
 }
 
+/* Settings: one panel at a time, lists with tap-to-edit and ↑/↓ */
+.ph{display:flex;flex-direction:column;gap:2px}
+.ph h2{margin:0;font-size:20px}
+.back{align-self:flex-start;border:0;background:none;color:var(--acc);font-weight:600;padding:8px 0;min-height:44px}
+.lst{display:flex;flex-direction:column}
+.lrow{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line)}
+.lrow:first-child{border-top:0}
+.lmain{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;background:none;border:0;padding:10px 26px 10px 0;min-height:52px;position:relative}
+.lmain::after{content:"›";position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:22px;color:var(--muted)}
+.lmain .t{font-weight:600}
+.lmain .s{font-size:13px;color:var(--muted)}
+.mv{flex:0 0 auto;width:44px;height:44px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:0;font-size:16px}
+.mv:disabled,.btn:disabled{opacity:.4;cursor:default}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:0 8px;margin-left:6px;background:var(--sunk);border:1px solid var(--line);color:var(--muted);vertical-align:1px}
+.btn.danger{color:var(--err);border-color:var(--err)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.hint{font-size:13px;color:var(--muted);font-weight:400}
+.seg{display:flex;flex-wrap:wrap;gap:0 18px}
+.imp:empty{display:none}
+.imp ul{margin:6px 0 0;padding-left:20px}
+.imp li{margin:3px 0}
+.card.form h2{margin:0}
+@media (min-width:560px){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:1px solid var(--line);
   padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--nav-h);color:var(--muted);text-decoration:none;font-size:12px;font-weight:600}
@@ -220,10 +244,7 @@ input.is-warn{border-color:var(--warn)}
     </section>
     <section id="scr-settings" data-screen="settings" hidden>
       <h1>Налаштування</h1>
-      <div class="card" id="connCard"></div>
-      <div class="card stub"><h2>Адреси</h2><p>Список адрес, архівні адреси.</p></div>
-    <div class="card stub"><h2>Послуги</h2><p>Фіксовані, за лічильником, вручну; період дії; особові рахунки; регістри лічильників.</p></div>
-      <div class="card stub"><h2>Тарифи</h2><p>Історія тарифів: нова ціна діє з вказаного місяця й не змінює попередні.</p></div>
+      <div class="stack" id="setBody"></div>
     </section>
   </div>
 </main>
@@ -658,8 +679,11 @@ var DATA = (/*DATA*/function(CALC){
   function isObj(o){return !!o && typeof o === "object" && !Array.isArray(o);}
   function present(v){return v !== undefined && v !== null && v !== "";}
   function q(s){return "«" + s + "»";}
-  function validate(data){
-    var out = [];
+  /* opts.byId: label addresses, services and meters by id instead of name, so problem lists before and after a rename compare equal
+     (same traversal, same order and length as the readable list). */
+  function validate(data, opts){
+    var out = [], byId = !!(opts && opts.byId);
+    function lbl(o, nameOnly){return isObj(o) && (byId ? o.id : nameOnly ? o.name : (o.name || o.id)) || "";}
     function add(where, msg){out.push((where ? where + ": " : "") + msg);}
     function month(v, where, field, required){
       if(v === undefined && !required)return true;
@@ -695,13 +719,13 @@ var DATA = (/*DATA*/function(CALC){
     if(!Array.isArray(data.addresses)){add("", "немає списку адрес (addresses)");return out;}
     var addrIds = {};
     data.addresses.forEach(function(a, ai){
-      var aw = "Адреса " + (isObj(a) && a.name ? q(a.name) : "№" + (ai + 1));
+      var aw = "Адреса " + (lbl(a, true) ? q(lbl(a, true)) : "№" + (ai + 1));
       if(!isObj(a)){add(aw, "має бути обʼєктом");return;}
       id(a, aw, addrIds, "адреси");
       if(a.archived !== undefined && typeof a.archived !== "boolean")add(aw, "archived має бути true або false");
       var svcIds = {};
       list(a.services, aw, "services", true).forEach(function(s, si){
-        var sw = aw + " › послуга " + (isObj(s) && (s.name || s.id) ? q(s.name || s.id) : "№" + (si + 1));
+        var sw = aw + " › послуга " + (lbl(s) ? q(lbl(s)) : "№" + (si + 1));
         if(!isObj(s)){add(sw, "має бути обʼєктом");return;}
         id(s, sw, svcIds, "послуги");
         if(!TYPES[s.type])add(sw, "невідомий тип послуги " + q(s.type) + " (fixed, meter або manual)");
@@ -709,7 +733,7 @@ var DATA = (/*DATA*/function(CALC){
         var regIds = {}, regs = s.type === "meter" ? list(s.regs, sw, "regs", true) : [];
         if(s.type === "meter" && Array.isArray(s.regs) && !s.regs.length)add(sw, "немає жодного лічильника (regs)");
         regs.forEach(function(r, ri){
-          var rw = sw + " › лічильник " + (isObj(r) && (r.name || r.id) ? q(r.name || r.id) : "№" + (ri + 1));
+          var rw = sw + " › лічильник " + (lbl(r) ? q(lbl(r)) : "№" + (ri + 1));
           if(!isObj(r)){add(rw, "має бути обʼєктом");return;}
           id(r, rw, regIds, "лічильника");
           period(r, rw);
@@ -745,7 +769,7 @@ var DATA = (/*DATA*/function(CALC){
             regs.forEach(function(r){
               if(!isObj(r) || !r.id || present(t.price[r.id]))return;
               var overlaps = (!r.to || !CALC.isMonth(t.from) || r.to > t.from) && (!until || !r.from || r.from < until);
-              if(overlaps)add(tw, "немає ціни для лічильника " + q(r.name || r.id));
+              if(overlaps)add(tw, "немає ціни для лічильника " + q(lbl(r)));
             });
           }else if(!present(t.price))add(tw, "немає ціни");
           else num(t.price, tw, "ціна");
@@ -765,7 +789,7 @@ var DATA = (/*DATA*/function(CALC){
         if(isObj(mo.r))Object.keys(mo.r).forEach(function(sid){
           var s = svcIds[sid];
           if(!s){add(mw, "показники для невідомої послуги " + q(sid));return;}
-          var sn = q(s.name || sid);
+          var sn = q(lbl(s) || sid);
           if(s.type !== "meter"){add(mw, "показники для послуги " + sn + ", яка не має лічильників");return;}
           if(okM && !CALC.isActive(s, mo.m))add(mw, "показники для послуги " + sn + " поза періодом її дії");
           if(!isObj(mo.r[sid])){add(mw, "показники послуги " + sn + " мають бути обʼєктом");return;}
@@ -774,14 +798,14 @@ var DATA = (/*DATA*/function(CALC){
           Object.keys(mo.r[sid]).forEach(function(rid){
             var r = regs[rid], v = mo.r[sid][rid];
             if(!r){add(mw, "показник для невідомого лічильника " + q(rid) + " послуги " + sn);return;}
-            if(okM && present(v) && !CALC.isActive(r, mo.m))add(mw, "показник лічильника " + q(r.name || rid) + " поза періодом його дії");
-            num(v, mw, sn + " › " + q(r.name || rid) + ": показник");
+            if(okM && present(v) && !CALC.isActive(r, mo.m))add(mw, "показник лічильника " + q(lbl(r) || rid) + " поза періодом його дії");
+            num(v, mw, sn + " › " + q(lbl(r) || rid) + ": показник");
           });
         });
         if(isObj(mo.man))Object.keys(mo.man).forEach(function(sid){
           var s = svcIds[sid];
           if(!s)add(mw, "сума для невідомої послуги " + q(sid));
-          else if(s.type !== "manual")add(mw, "сума вручну для послуги " + q(s.name || sid) + ", яка не має типу manual");
+          else if(s.type !== "manual")add(mw, "сума вручну для послуги " + q(lbl(s) || sid) + ", яка не має типу manual");
           num(mo.man[sid], mw, "сума " + q(sid));
         });
         if(isObj(mo.bill))Object.keys(mo.bill).forEach(function(sid){num(mo.bill[sid], mw, "рахунок " + q(sid));});
@@ -990,6 +1014,402 @@ var ENTRY = (/*ENTRY*/function(CALC){
     preview:preview, newMonth:newMonth, message:message, drafts:drafts};
 }/*END ENTRY*/)(CALC);
 
+/* Settings: editing addresses, services, meters (regs), tariffs and meter replacement.
+   Every operation is a mutator of the whole data document: it changes it in place (and may return a new id) or throws an Error
+   with a readable message when the change is not allowed, e.g. deleting something that months[] still references.
+   plan() dry-runs a mutator on a copy and reports new validate() problems and the months whose totals would change;
+   guard() wraps a mutator for store.save(), so the same check runs again on fresh data after a conflict.
+   No DOM and no globals. Extracted and tested by tests/settings.test.js. */
+var SETTINGS = (/*SETTINGS*/function(CALC, DATA, ENTRY){
+  "use strict";
+  var D = CALC.D, ZERO = D.dec(0);
+  var TYPES = {fixed:"фіксована", meter:"за лічильником", manual:"вручну"};
+  function isObj(o){return !!o && typeof o === "object" && !Array.isArray(o);}
+  function present(v){return v !== undefined && v !== null && v !== "";}
+  function clone(o){return JSON.parse(JSON.stringify(o));}
+  function q(s){return "«" + s + "»";}
+  function fail(msg){var e = new Error(msg);e.kind = "rule";return e;}
+  function nm(o){return isObj(o) && (o.name || o.id) || "";}
+  function byFrom(a, b){var x = isObj(a) ? String(a.from) : "", y = isObj(b) ? String(b.from) : "";return x < y ? -1 : x > y ? 1 : 0;}
+
+  /* ---- typed input ---- */
+  function text(v){return v === undefined || v === null ? "" : String(v).trim();}
+  function name(v, what){
+    var t = text(v).replace(/\s+/g, " ");
+    if(!t)throw fail("Вкажіть назву" + (what ? " " + what : "") + ".");
+    if(t.length > 80)throw fail("Назва задовга (до 80 символів).");
+    return t;
+  }
+  function month(v, what){
+    var t = text(v);
+    if(!CALC.isMonth(t))throw fail(what + ": вкажіть місяць у форматі РРРР-ММ.");
+    return t;
+  }
+  var NUM = {
+    price:{acc:"ціну", nom:"Ціна", neg:"відʼємною"},
+    start:{acc:"початковий показник", nom:"Початковий показник", neg:"відʼємним"},
+    newStart:{acc:"показник нового лічильника", nom:"Показник нового лічильника", neg:"відʼємним"},
+    oldEnd:{acc:"кінцевий показник старого лічильника", nom:"Кінцевий показник старого лічильника", neg:"відʼємним"}
+  };
+  /* typed number (comma or dot) >= 0 -> JSON number if exact, else exact decimal string; undefined if empty and optional */
+  function number(v, kind, suffix, required){
+    var w = NUM[kind], p = ENTRY.parse(v, "bill");
+    suffix = suffix || "";
+    if(p.empty){if(required)throw fail("Вкажіть " + w.acc + suffix + ".");return undefined;}
+    if(p.err)throw fail(w.nom + suffix + " — не число.");
+    if(D.cmp(p.d, ZERO) < 0)throw fail(w.nom + suffix + " не може бути " + w.neg + ".");
+    return p.value;
+  }
+
+  /* ---- finding things (a missing one most likely changed on another device) ---- */
+  function list(holder, key){
+    if(holder[key] === undefined)holder[key] = [];
+    if(!Array.isArray(holder[key]))throw fail("Дані пошкоджені (" + key + " — не список), зміну скасовано.");
+    return holder[key];
+  }
+  function find(arr, id){
+    for(var i = 0;i < (arr ? arr.length : 0);i++)if(isObj(arr[i]) && arr[i].id === id)return arr[i];
+    return null;
+  }
+  var GONE = ": можливо, її змінили на іншому пристрої. Оновіть дані.";
+  function getAddr(data, aid){
+    if(!isObj(data))throw fail("Дані пошкоджені, зміну скасовано.");
+    var a = find(list(data, "addresses"), aid);
+    if(!a)throw fail("Адресу не знайдено" + GONE);
+    return a;
+  }
+  function getSvc(a, sid){
+    var s = find(list(a, "services"), sid);
+    if(!s)throw fail("Послугу не знайдено" + GONE);
+    return s;
+  }
+  function getMeter(a, sid){
+    var s = getSvc(a, sid);
+    if(s.type !== "meter")throw fail("Послуга " + q(nm(s)) + " не має лічильників.");
+    return s;
+  }
+  function getReg(s, rid){
+    var r = find(list(s, "regs"), rid);
+    if(!r)throw fail("Лічильник не знайдено: можливо, його змінили на іншому пристрої. Оновіть дані.");
+    return r;
+  }
+  /* "a1", "s2", "r3": the first free id with this prefix */
+  function newId(arr, prefix){
+    var n = arr.length + 1;
+    while(find(arr, prefix + n))n++;
+    return prefix + n;
+  }
+  function move(arr, item, dir){
+    var i = arr.indexOf(item), j = i + (dir < 0 ? -1 : 1);
+    if(i < 0 || j < 0 || j >= arr.length)throw fail("Далі пересунути не можна.");
+    arr[i] = arr[j];arr[j] = item;
+  }
+
+  /* Months of address `a` that reference it: with sid omitted, any month data at all; with sid, readings, manual amounts or bills
+     of that service; with rid too, readings of that meter. Sorted "YYYY-MM" list. */
+  function usage(a, sid, rid){
+    var out = [];
+    (isObj(a) && Array.isArray(a.months) ? a.months : []).forEach(function(mo){
+      if(!isObj(mo))return;
+      var hit;
+      if(sid === undefined)hit = Object.keys(mo).some(function(k){return k !== "m";});
+      else if(rid === undefined)hit = ["r", "man", "bill"].some(function(f){return isObj(mo[f]) && mo[f][sid] !== undefined;});
+      else hit = isObj(mo.r) && isObj(mo.r[sid]) && mo.r[sid][rid] !== undefined;
+      if(hit)out.push(String(mo.m));
+    });
+    return out.sort();
+  }
+  /* "5 міс. (2024-01 – 2024-05)" */
+  function span(ms){return ms.length + " міс. (" + (ms.length > 1 ? ms[0] + " – " + ms[ms.length - 1] : ms[0]) + ")";}
+  /* the first month after the last one that references it (a natural default for «Вимкнути з місяця»), or null */
+  function afterUse(a, sid, rid){
+    var u = usage(a, sid, rid).filter(CALC.isMonth);
+    return u.length ? CALC.nextMonth(u[u.length - 1]) : null;
+  }
+
+  /* `to` is the first month it no longer applies; months before it never change */
+  function disable(o, m){
+    var t = month(m, "Вимкнути з");
+    if(CALC.isMonth(o.from) && t <= o.from)throw fail("Місяць вимкнення має бути пізніше за початок (" + o.from + ").");
+    o.to = t;
+  }
+
+  /* ---- addresses ---- */
+  function addAddress(data, n){
+    var arr = list(data, "addresses"), id = newId(arr, "a");
+    arr.push({id:id, name:name(n), archived:false, services:[], months:[]});
+    return id;
+  }
+  function renameAddress(data, aid, n){getAddr(data, aid).name = name(n);}
+  function archiveAddress(data, aid, on){getAddr(data, aid).archived = !!on;}
+  function moveAddress(data, aid, dir){move(data.addresses, getAddr(data, aid), dir);}
+  function deleteAddress(data, aid){
+    var a = getAddr(data, aid), u = usage(a);
+    if(u.length)throw fail("Адреса " + q(nm(a)) + " має дані за " + span(u) + ": видалити не можна, лише архівувати.");
+    data.addresses.splice(data.addresses.indexOf(a), 1);
+  }
+
+  /* ---- services ---- */
+  function firstReg(spec, from){
+    return {id:"r1", name:present(text(spec.regName)) ? name(spec.regName, "лічильника") : "Лічильник", from:from,
+      starts:[{from:from, start:number(spec.start, "start", "", true)}]};
+  }
+  /* spec: {name, type, unit?, acc?, from, price (fixed, meter), regName?, start (meter)} -> new service id */
+  function addService(data, aid, spec){
+    var a = getAddr(data, aid), arr = list(a, "services");
+    if(!TYPES[spec.type])throw fail("Виберіть тип послуги.");
+    var s = {id:newId(arr, "s"), name:name(spec.name), type:spec.type}, unit = text(spec.unit), acc = text(spec.acc);
+    if(unit)s.unit = unit;
+    if(acc)s.acc = acc;
+    s.from = month(spec.from, "Діє з");
+    if(s.type !== "manual")s.tariffs = [{from:s.from, price:number(spec.price, "price", "", true)}];
+    if(s.type === "meter")s.regs = [firstReg(spec, s.from)];
+    arr.push(s);
+    return s.id;
+  }
+  /* patch: any of {name, unit, acc, from}; an empty unit or acc removes it. Moving `from` earlier also moves the first tariff
+     and the meters that started together with the service (else they would not cover the new start). */
+  function editService(data, aid, sid, patch){
+    var s = getSvc(getAddr(data, aid), sid);
+    if(patch.name !== undefined)s.name = name(patch.name);
+    ["unit", "acc"].forEach(function(k){
+      if(patch[k] === undefined)return;
+      var v = text(patch[k]);
+      if(v)s[k] = v;else delete s[k];
+    });
+    if(patch.from === undefined)return;
+    var f = month(patch.from, "Діє з"), old = s.from;
+    if(CALC.isMonth(s.to) && f >= s.to)throw fail("Початок має бути раніше за місяць вимкнення (" + s.to + ").");
+    s.from = f;
+    if(!CALC.isMonth(old) || f >= old)return;
+    var t = (Array.isArray(s.tariffs) ? s.tariffs.filter(isObj).sort(byFrom) : [])[0];
+    if(t && t.from === old)t.from = f;
+    (s.type === "meter" && Array.isArray(s.regs) ? s.regs : []).forEach(function(r){
+      if(!isObj(r) || r.from !== old)return;
+      r.from = f;
+      var st = (Array.isArray(r.starts) ? r.starts.filter(isObj).sort(byFrom) : [])[0];
+      if(st && st.from === old)st.from = f;
+    });
+  }
+  /* Only while the service has no month data. To fixed or meter it needs a shared price unless every tariff already has one;
+     to meter it needs a first meter (spec.start, spec.regName) unless it has one. To manual drops tariffs and meters. */
+  function setServiceType(data, aid, sid, type, spec){
+    var a = getAddr(data, aid), s = getSvc(a, sid), u = usage(a, sid);
+    spec = spec || {};
+    if(!TYPES[type])throw fail("Виберіть тип послуги.");
+    if(s.type === type)return;
+    if(u.length)throw fail("Тип послуги " + q(nm(s)) + " можна змінити, лише поки в неї немає даних (є за " + span(u) + ").");
+    if(type === "manual"){delete s.tariffs;delete s.regs;}
+    else{
+      var ts = Array.isArray(s.tariffs) ? s.tariffs : [];
+      var shared = ts.length > 0 && ts.every(function(t){return isObj(t) && !isObj(t.price);});
+      if(!shared || present(text(spec.price)))s.tariffs = [{from:s.from, price:number(spec.price, "price", "", true)}];
+      if(type === "fixed")delete s.regs;
+      else if(!Array.isArray(s.regs) || !s.regs.length)s.regs = [firstReg(spec, s.from)];
+    }
+    s.type = type;
+  }
+  function disableService(data, aid, sid, m){disable(getSvc(getAddr(data, aid), sid), m);}
+  function enableService(data, aid, sid){delete getSvc(getAddr(data, aid), sid).to;}
+  function moveService(data, aid, sid, dir){var a = getAddr(data, aid);move(a.services, getSvc(a, sid), dir);}
+  function deleteService(data, aid, sid){
+    var a = getAddr(data, aid), s = getSvc(a, sid), u = usage(a, sid);
+    if(u.length)throw fail("Послуга " + q(nm(s)) + " має дані за " + span(u) + ": видалити не можна, лише вимкнути з місяця.");
+    a.services.splice(a.services.indexOf(s), 1);
+  }
+
+  /* ---- meters (regs) ---- */
+  /* tariffs sorted by `from` (the objects themselves) */
+  function sortedTariffs(s){return (isObj(s) && Array.isArray(s.tariffs) ? s.tariffs : []).filter(function(t){return isObj(t) && CALC.isMonth(t.from);}).sort(byFrom);}
+  /* per-register tariffs in force from month `from` on (they need a price for a meter that starts then) */
+  function perRegTariffsFrom(s, from){
+    var ts = sortedTariffs(s);
+    return ts.filter(function(t, i){return isObj(t.price) && !(ts[i + 1] && ts[i + 1].from <= from);});
+  }
+  /* spec: {name, from, start, price?} -> new meter id. price is needed when the tariffs have a price per meter. */
+  function addReg(data, aid, sid, spec){
+    var s = getMeter(getAddr(data, aid), sid), arr = list(s, "regs");
+    var f = month(spec.from, "Діє з");
+    if(CALC.isMonth(s.from) && f < s.from)throw fail("Лічильник не може діяти раніше за послугу (з " + s.from + ").");
+    if(CALC.isMonth(s.to) && f >= s.to)throw fail("Послуга вимкнена з " + s.to + ".");
+    var r = {id:newId(arr, "r"), name:name(spec.name, "лічильника"), from:f, starts:[{from:f, start:number(spec.start, "start", "", true)}]};
+    var need = perRegTariffsFrom(s, f);
+    if(need.length){
+      var p = number(spec.price, "price", " для " + q(r.name), true);
+      need.forEach(function(t){t.price[r.id] = p;});
+    }
+    arr.push(r);
+    return r.id;
+  }
+  function renameReg(data, aid, sid, rid, n){getReg(getMeter(getAddr(data, aid), sid), rid).name = name(n, "лічильника");}
+  function moveReg(data, aid, sid, rid, dir){var s = getMeter(getAddr(data, aid), sid);move(s.regs, getReg(s, rid), dir);}
+  function disableReg(data, aid, sid, rid, m){disable(getReg(getMeter(getAddr(data, aid), sid), rid), m);}
+  function enableReg(data, aid, sid, rid){delete getReg(getMeter(getAddr(data, aid), sid), rid).to;}
+  function deleteReg(data, aid, sid, rid){
+    var a = getAddr(data, aid), s = getMeter(a, sid), r = getReg(s, rid), u = usage(a, sid, rid);
+    if(u.length)throw fail("Лічильник " + q(nm(r)) + " має показники за " + span(u) + ": видалити не можна, лише вимкнути з місяця.");
+    s.regs.splice(s.regs.indexOf(r), 1);
+    (Array.isArray(s.tariffs) ? s.tariffs : []).forEach(function(t){if(isObj(t) && isObj(t.price))delete t.price[rid];});
+  }
+  /* Meter replacement: a `starts` entry {from:m, start, oldEnd?}. Without oldEnd the old meter's remainder is not charged. */
+  function replaceMeter(data, aid, sid, rid, spec){
+    var a = getAddr(data, aid), s = getMeter(a, sid), r = getReg(s, rid), m = month(spec.m, "Місяць заміни");
+    if(!CALC.isActive(r, m) || !CALC.isActive(s, m))throw fail("Лічильник " + q(nm(r)) + " у " + m + " не діє.");
+    var starts = list(r, "starts"), first = starts.filter(isObj).sort(byFrom)[0];
+    if(first && CALC.isMonth(first.from) && m <= first.from)throw fail("Заміна має бути пізніше за встановлення лічильника (" + first.from + ").");
+    if(starts.some(function(x){return isObj(x) && x.from === m;}))throw fail("Заміна з " + m + " уже є.");
+    var e = {from:m, start:number(spec.start, "newStart", "", true)}, oe = number(spec.oldEnd, "oldEnd", "", false);
+    if(oe !== undefined)e.oldEnd = oe;
+    var at = 0;
+    while(at < starts.length && !(isObj(starts[at]) && String(starts[at].from) > m))at++;
+    starts.splice(at, 0, e);
+  }
+
+  /* ---- tariffs ---- */
+  /* shared price (number or text) or {regId: price}; empty per-meter prices are left out */
+  function priceValue(v, s){
+    if(!isObj(v))return number(v, "price", "", true);
+    if(s.type !== "meter")throw fail("Окремі ціни для лічильників можливі лише в послузі за лічильником.");
+    var out = {};
+    Object.keys(v).forEach(function(k){
+      var r = find(s.regs, k);
+      if(!r)throw fail("Ціна для невідомого лічильника " + q(k) + ".");
+      var p = number(v[k], "price", " для " + q(nm(r)), false);
+      if(p !== undefined)out[k] = p;
+    });
+    if(!Object.keys(out).length)throw fail("Вкажіть ціни.");
+    return out;
+  }
+  /* Add (oldFrom null) or change the tariff that starts in oldFrom. spec: {from, price}. The list is kept sorted by `from`. */
+  function setTariff(data, aid, sid, oldFrom, spec){
+    var s = getSvc(getAddr(data, aid), sid);
+    if(s.type === "manual")throw fail("Послуга «вручну» не має тарифів: суму вносять щомісяця.");
+    var f = month(spec.from, "Діє з"), arr = list(s, "tariffs"), price = priceValue(spec.price, s), t = null;
+    if(oldFrom !== null && oldFrom !== undefined){
+      t = arr.filter(function(x){return isObj(x) && x.from === oldFrom;})[0];
+      if(!t)throw fail("Тариф з " + oldFrom + " не знайдено: можливо, його змінили на іншому пристрої. Оновіть дані.");
+    }
+    if(arr.some(function(x){return isObj(x) && x !== t && x.from === f;}))throw fail("Тариф з " + f + " уже є — змініть його.");
+    if(t){t.from = f;t.price = price;}
+    else arr.push({from:f, price:price});
+    arr.sort(byFrom);
+  }
+  function deleteTariff(data, aid, sid, from){
+    var s = getSvc(getAddr(data, aid), sid), arr = list(s, "tariffs");
+    var t = arr.filter(function(x){return isObj(x) && x.from === from;})[0];
+    if(!t)throw fail("Тариф з " + from + " не знайдено: можливо, його змінили на іншому пристрої. Оновіть дані.");
+    arr.splice(arr.indexOf(t), 1);
+  }
+  /* Meters a tariff starting in `from` applies to: those active at some point before the next tariff (oldFrom: the edited one). */
+  function tariffRegs(s, from, oldFrom){
+    var until = null;
+    sortedTariffs(s).forEach(function(t){if(t.from !== oldFrom && t.from > from && (!until || t.from < until))until = t.from;});
+    return (isObj(s) && Array.isArray(s.regs) ? s.regs : []).filter(function(r){
+      return isObj(r) && (!CALC.isMonth(r.to) || !CALC.isMonth(from) || r.to > from) && (!until || !CALC.isMonth(r.from) || r.from < until);
+    });
+  }
+
+  /* ---- checks: new validate() problems, changed month totals ---- */
+  /* problems in `after` that `before` did not have (readable text), compared by id so renames do not count */
+  function added(before, after){
+    var b = DATA.validate(before, {byId:true}), a = DATA.validate(after, {byId:true}), txt = DATA.validate(after), seen = {}, out = [];
+    b.forEach(function(p){seen[p] = (seen[p] || 0) + 1;});
+    a.forEach(function(p, i){if(seen[p]){seen[p]--;return;}out.push(txt.length === a.length ? txt[i] : p);});
+    return out;
+  }
+  function calcSafe(addr, m){
+    try{return CALC.calcMonth(addr, m);}catch(e){return {total:null, status:CALC.STATUS.ERROR};}
+  }
+  function monthsSafe(addr){try{return CALC.monthsOf(addr);}catch(e){return [];}}
+  /* Months (of addresses present before and after) whose total or status changes.
+     -> [{addr, addrName, m, before, after (kopecks|null), statusBefore, statusAfter, delta (kopecks|null), past (m < today)}] */
+  function impact(before, after, today){
+    var out = [];
+    (isObj(after) && Array.isArray(after.addresses) ? after.addresses : []).forEach(function(a){
+      if(!isObj(a))return;
+      var b = isObj(before) && Array.isArray(before.addresses) ? find(before.addresses, a.id) : null;
+      if(!b)return;
+      var set = {};
+      monthsSafe(b).concat(monthsSafe(a)).forEach(function(m){set[m] = true;});
+      Object.keys(set).sort().forEach(function(m){
+        var x = calcSafe(b, m), y = calcSafe(a, m);
+        if(x.total === y.total && x.status === y.status)return;
+        out.push({addr:a.id, addrName:nm(a), m:m, before:x.total, after:y.total, statusBefore:x.status, statusAfter:y.status,
+          delta:x.total !== null && y.total !== null ? y.total - x.total : null, past:!!today && m < today});
+      });
+    });
+    return out;
+  }
+  /* Dry run of mutator fn on a copy of data.
+     -> {ok, error (rule broken: message), problems (new validate() problems), impact, past (a past month changes), result, data} */
+  function plan(data, fn, today){
+    var out = {ok:false, error:null, problems:[], impact:[], past:false, result:undefined, data:null};
+    var after = clone(data);
+    try{out.result = fn(after);}catch(e){out.error = e && e.message || String(e);return out;}
+    out.data = after;
+    out.problems = added(data, after);
+    out.impact = impact(data, after, today);
+    out.past = out.impact.some(function(x){return x.past;});
+    out.ok = !out.problems.length;
+    return out;
+  }
+  /* Mutator for store.save(): applies fn and refuses (throws, kind "invalid") if the result has new validate() problems. */
+  function guard(fn){
+    return function(d){
+      var before = clone(d);
+      fn(d);
+      var p = added(before, d);
+      if(p.length){
+        var e = new Error("Зміну не збережено: вона внесла б проблеми в дані — " + p.join("; "));
+        e.kind = "invalid";e.problems = p;throw e;
+      }
+      return d;
+    };
+  }
+
+  /* What month m of a meter shows after a replacement: the meter's lines (old meter's remainder, new meter) and its problems.
+     With no reading for m yet, the new meter's start is assumed as the reading (consumption 0, assumed: true). */
+  function replacePreview(addr, sid, rid, m){
+    if(!isObj(addr) || !CALC.isMonth(m))return null;
+    var copy = clone(addr), s = find(copy.services, sid), r = s && find(s.regs, rid);
+    if(!r)return null;
+    if(!Array.isArray(copy.months))copy.months = [];
+    var mo = copy.months.filter(function(x){return isObj(x) && x.m === m;})[0], assumed = false;
+    if(!(mo && isObj(mo.r) && isObj(mo.r[sid]) && present(mo.r[sid][rid]))){
+      var st = (Array.isArray(r.starts) ? r.starts : []).filter(function(x){return isObj(x) && x.from === m;})[0];
+      if(!st)return null;
+      if(!mo){mo = {m:m};copy.months.push(mo);}
+      if(!isObj(mo.r))mo.r = {};
+      if(!isObj(mo.r[sid]))mo.r[sid] = {};
+      mo.r[sid][rid] = st.start;assumed = true;
+    }
+    var sv = calcSafe(copy, m).services, x = sv && sv.filter(function(v){return v.id === sid;})[0];
+    return {assumed:assumed,
+      lines:x ? x.lines.filter(function(l){return l.reg === rid;}) : [],
+      issues:x ? x.issues.filter(function(i){return i.level !== "missing" && (i.reg === rid || i.reg === null);}) : []};
+  }
+
+  /* price as text: "4,32" or "День 4,32 · Ніч 2,16" */
+  function priceText(t, s){
+    if(!isObj(t))return "—";
+    function f(v){return ENTRY.toText(v) || "—";}
+    if(!isObj(t.price))return f(t.price);
+    return Object.keys(t.price).map(function(k){return (nm(find(s && s.regs, k)) || k) + " " + f(t.price[k]);}).join(" · ");
+  }
+
+  /* commit message: "Тариф «Газ» з 2027-01 · Квартира" */
+  function message(what, addr){return what + (addr ? " · " + (nm(addr) || addr) : "");}
+
+  return {TYPES:TYPES, usage:usage, span:span, afterUse:afterUse, sortedTariffs:sortedTariffs, perRegTariffsFrom:perRegTariffsFrom,
+    tariffRegs:tariffRegs, priceText:priceText, message:message,
+    addAddress:addAddress, renameAddress:renameAddress, archiveAddress:archiveAddress, moveAddress:moveAddress, deleteAddress:deleteAddress,
+    addService:addService, editService:editService, setServiceType:setServiceType, disableService:disableService,
+    enableService:enableService, moveService:moveService, deleteService:deleteService,
+    addReg:addReg, renameReg:renameReg, moveReg:moveReg, disableReg:disableReg, enableReg:enableReg, deleteReg:deleteReg,
+    replaceMeter:replaceMeter, setTariff:setTariff, deleteTariff:deleteTariff,
+    added:added, impact:impact, plan:plan, guard:guard, replacePreview:replacePreview};
+}/*END SETTINGS*/)(CALC, DATA, ENTRY);
+
 /* ---- UI shell ---- */
 (function(){
   "use strict";
@@ -1050,7 +1470,7 @@ var ENTRY = (/*ENTRY*/function(CALC){
   }
   function setErr(msg){loginErr.textContent = msg || "";loginErr.hidden = !msg;}
   function showLogin(msg){store = null;saving = false;flash = {};clearApp();view("login");setErr(msg);}
-  function clearApp(){["banner", "addrBar", "monthBody", "reconBody", "historyBody", "connCard"].forEach(function(id){$(id).textContent = "";});}
+  function clearApp(){["banner", "addrBar", "monthBody", "reconBody", "historyBody", "setBody"].forEach(function(id){$(id).textContent = "";});}
 
   function connect(cfg){
     var s = DATA.store({owner:cfg.owner, repo:cfg.repo, token:cfg.token, fetch:function(u, o){return window.fetch(u, o);}});
@@ -1126,13 +1546,14 @@ var ENTRY = (/*ENTRY*/function(CALC){
     return list.filter(function(a){return a.id === ui.addr;})[0] || list[0] || null;
   }
 
-  function render(){
+  /* keepSettings: leave the settings panel as it is (its form keeps what was typed) */
+  function render(keepSettings){
     if(!store)return;
     renderBanner();renderBar();
     var addr = currentAddr();
     renderEntry();
     safe($("historyBody"), function(){renderHistory(addr);});
-    renderConn();
+    if(!keepSettings)renderSettings();
   }
 
   function renderBanner(){
@@ -1152,7 +1573,7 @@ var ENTRY = (/*ENTRY*/function(CALC){
       return el("option", {value:a.id}, (a.name || a.id) + (a.archived ? " (архів)" : ""));
     }));
     if(cur)sel.value = cur.id;
-    sel.addEventListener("change", function(){ui.addr = sel.value;ui.month = null;ui.extra = null;flash = {};lsSet(K.addr, sel.value);render();});
+    sel.addEventListener("change", function(){ui.addr = sel.value;ui.month = null;ui.extra = null;flash = {};sv = {view:"main"};svFlash = null;lsSet(K.addr, sel.value);render();});
     bar.appendChild(el("label", {"class":"grow"}, sel));
     if(all.some(function(a){return a.archived;})){
       var cb = el("input", {type:"checkbox", id:"archChk"});
@@ -1201,8 +1622,11 @@ var ENTRY = (/*ENTRY*/function(CALC){
 
   /* One rendered form: its typed values (the draft, minus entries equal to the saved data) and its inputs in order. */
   function formState(kind, addr, m){
-    var st = {kind:kind, addr:addr, m:m, order:[], update:function(){}};
-    st.vals = ENTRY.prune(addr, m, drafts.get(kind, addr.id, m));
+    var st = {kind:kind, addr:addr, m:m, order:[], update:function(){}}, known = {}, got = drafts.get(kind, addr.id, m), vals = {};
+    /* only fields the form still has: a service or meter may have been switched off or deleted since the draft was typed */
+    ENTRY.fields(addr, m, kind).forEach(function(f){known[f.k] = true;});
+    Object.keys(got).forEach(function(k){if(known[k])vals[k] = got[k];});
+    st.vals = ENTRY.prune(addr, m, vals);
     drafts.put(kind, addr.id, m, st.vals);
     return st;
   }
@@ -1489,8 +1913,507 @@ var ENTRY = (/*ENTRY*/function(CALC){
     ])));
   }
 
-  function renderConn(){
-    var box = $("connCard");box.textContent = "";
+  /* ---- Налаштування: addresses, services, meters, tariffs, meter replacement ----
+     One panel at a time (phone first): the overview, then an editor per address, service, meter or tariff.
+     Every change goes through commit(): a dry run (SETTINGS.plan), a confirmation when past months would change,
+     then store.save() with the guarded mutator, so the same checks run again on fresh data after a conflict. */
+  var TYPE_LABEL = {fixed:"Фіксована", meter:"За лічильником", manual:"Вручну"};
+  var sv = {view:"main"}, svFlash = null, busyEls = [];
+  function isObj(o){return !!o && typeof o === "object" && !Array.isArray(o);}
+  function findIn(arr, id){return (Array.isArray(arr) ? arr : []).filter(function(x){return isObj(x) && x.id === id;})[0] || null;}
+  function clean(v){return String(v === undefined || v === null ? "" : v).trim().replace(/\s+/g, " ");}
+  function plural(n, one, few, many){var d = n % 10, h = n % 100;return n + " " + (d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many);}
+  function prevMonth(m){var y = parseInt(m.slice(0, 4), 10), n = parseInt(m.slice(5), 10) - 1;if(n < 1){n = 12;y--;}return y + "-" + (n < 10 ? "0" : "") + n;}
+  function svGo(v){sv = v;svFlash = null;renderSettings();window.scrollTo(0, 0);}
+
+  /* small widgets */
+  function txt(value, attrs){
+    var a = {type:"text", autocomplete:"off"};
+    Object.keys(attrs || {}).forEach(function(k){a[k] = attrs[k];});
+    var i = el("input", a);
+    i.value = value === undefined || value === null ? "" : String(value);
+    return i;
+  }
+  function monthIn(value){return txt(value, {type:"month", placeholder:"РРРР-ММ"});}
+  function numIn(value){return txt(ENTRY.toText(value), {"class":"inum", inputmode:"decimal", autocorrect:"off", spellcheck:"false"});}
+  function fld(label, input, hint){return el("label", {"class":"fld"}, [label, input, hint ? el("span", {"class":"hint"}, hint) : null]);}
+  function button(text, cls, fn){var b = el("button", {"class":"btn" + (cls ? " " + cls : ""), type:"button"}, text);b.addEventListener("click", fn);return b;}
+  function card(title, kids){return el("div", {"class":"card"}, [title ? el("h2", null, title) : null].concat(kids));}
+  function note(text){return el("p", {"class":"note"}, text);}
+  function msgP(){return el("p", {"class":"note", role:"status", hidden:""});}
+  /* a <form>, so Enter (or «Go» on a phone keyboard) submits it */
+  function formCard(title, kids, onSubmit){
+    var f = el("form", {"class":"card form", novalidate:"", action:"#"}, [title ? el("h2", null, title) : null].concat(kids));
+    f.addEventListener("submit", function(e){e.preventDefault();onSubmit();});
+    return f;
+  }
+  function submitBtn(text, plain){return el("button", {"class":"btn" + (plain ? "" : " primary"), type:"submit"}, text);}
+  function head(kicker, title, sub){
+    return el("div", {"class":"ph"}, [el("div", {"class":"small muted"}, kicker), el("h2", null, title), sub ? el("div", {"class":"small muted"}, sub) : null]);
+  }
+  /* list row: tap the main part to edit; optional ↑/↓ (moves: {up, down, label}, a missing fn disables the button) */
+  function listRow(title, sub, open, moves){
+    var main = el("button", {"class":"lmain", type:"button"}, [el("span", {"class":"t"}, title), sub ? el("span", {"class":"s"}, sub) : null]);
+    main.addEventListener("click", open);
+    function mv(fn, t, aria){
+      var b = el("button", {"class":"mv", type:"button", "aria-label":aria + ": " + moves.label}, t);
+      if(fn)b.addEventListener("click", fn);else b.disabled = true;
+      return b;
+    }
+    return el("div", {"class":"lrow"}, [main, moves ? mv(moves.up, "↑", "Вище") : null, moves ? mv(moves.down, "↓", "Нижче") : null]);
+  }
+  function busy(on){
+    if(on){
+      busyEls = Array.prototype.filter.call($("setBody").querySelectorAll("button,input,select"), function(x){return !x.disabled;});
+      busyEls.forEach(function(x){x.disabled = true;});
+    }else{busyEls.forEach(function(x){x.disabled = false;});busyEls = [];}
+  }
+
+  /* "березень 2024: 1 380,00 → 1 480,00 грн (+100,00)" */
+  function impactLine(x){
+    function side(t, st){return t !== null ? CALC.money(t) + " грн" : st;}
+    return monthName(x.m) + ": " + side(x.before, x.statusBefore) + " → " + side(x.after, x.statusAfter) + (x.delta !== null ? " (" + signed(x.delta) + ")" : "");
+  }
+  function impactText(list){
+    var max = 12, lines = list.slice(0, max).map(impactLine);
+    if(list.length > max)lines.push("… і ще " + (list.length - max) + " міс.");
+    return lines.join("\n");
+  }
+  /* live preview of a change: rule broken, new data problems, months whose totals change */
+  function planBox(){
+    var box = el("div", {"class":"imp", "aria-live":"polite"});
+    box.show = function(p){
+      box.textContent = "";
+      if(!p)return;
+      if(p.error){box.appendChild(note(p.error));return;}
+      if(p.problems.length)box.appendChild(el("div", {"class":"msg-err"}, ["Зберегти не можна — зміна внесла б проблеми в дані:",
+        el("ul", null, p.problems.map(function(t){return el("li", null, t);}))]));
+      if(!p.impact.length){if(p.ok)box.appendChild(note("Суми вже внесених місяців не зміняться."));return;}
+      box.appendChild(el("div", null, [el("p", {"class":"small" + (p.past ? " lv-warning" : "")}, p.past ?
+        "Зміняться суми, зокрема за минулі місяці (перед збереженням буде підтвердження):" : "Зміняться суми:"),
+        el("ul", null, p.impact.map(function(x){return el("li", {"class":"num" + (x.past ? "" : " muted")}, impactLine(x));}))]));
+    };
+    return box;
+  }
+  function planOf(fn){return SETTINGS.plan(store.data(), fn, todayMonth());}
+
+  /* Dry run, confirm (opt.confirm, or past months changing), save. opt: {out: status node, confirm: question, done(result) -> next panel} */
+  function commit(fn, message, opt){
+    opt = opt || {};
+    var out = opt.out;
+    function say(t, err){
+      if(!out){if(err)window.alert(t);return;}
+      out.textContent = t;out.className = err ? "msg-err" : "note";out.hidden = !t;
+    }
+    if(saving || !store)return;
+    var p = planOf(fn);
+    if(p.error){say(p.error, true);return;}
+    if(!p.ok){say("Зберегти не можна — зміна внесла б проблеми в дані: " + p.problems.join("; "), true);return;}
+    var past = p.impact.filter(function(x){return x.past;}), ask = [];
+    if(past.length)ask.push("Зміняться суми за минулі місяці:\n" + impactText(past));
+    if(opt.confirm || ask.length)ask.push(opt.confirm || "Зберегти?");
+    if(ask.length && !window.confirm(ask.join("\n\n")))return;
+    var result;
+    saving = true;say("Зберігаю…");busy(true);
+    store.save(SETTINGS.guard(function(d){result = fn(d);}), message).then(function(){
+      saving = false;busyEls = [];
+      var next = opt.done ? opt.done(result) : null;
+      if(next)sv = next;
+      svFlash = {text:"Збережено ✓ " + message};
+      afterData();
+      if(next)window.scrollTo(0, 0);
+    }, function(e){
+      saving = false;busy(false);
+      var t = e && e.message || String(e);
+      if(e && e.kind === "auth"){lsDel(K.token);showLogin(t);return;}
+      say("Не збережено. " + t, true);
+      if(e && e.kind === "conflict" && e.reloaded){problems = DATA.validate(store.data());render(true);}
+    });
+  }
+
+  function renderSettings(){
+    var box = $("setBody");
+    if(!store)return;
+    busyEls = [];
+    safe(box, function(){
+      box.textContent = "";
+      var a = sv.addr ? findIn(addresses(), sv.addr) : null, s = a && sv.svc ? findIn(a.services, sv.svc) : null, r = s && sv.reg ? findIn(s.regs, sv.reg) : null;
+      /* the edited thing is gone (deleted, or changed on another device): back to the overview */
+      if((sv.view !== "main" && sv.view !== "addrNew" && !a) || (/^(svc|tariff|reg|regNew|replace)$/.test(sv.view) && !s) || (sv.view === "reg" && !r) ||
+        (/^(reg|regNew|replace)$/.test(sv.view) && s.type !== "meter") || !PANELS[sv.view])sv = {view:"main"};
+      var toSvc = {view:"svc", addr:sv.addr, svc:sv.svc};
+      if(sv.view !== "main")box.appendChild(el("button", {"class":"back", type:"button"}, "‹ " + (/^(svc|svcNew|addr|addrNew)$/.test(sv.view) ? "Налаштування" : nameOf(s))));
+      if(sv.view !== "main")box.lastChild.addEventListener("click", function(){svGo(/^(svc|svcNew|addr|addrNew)$/.test(sv.view) ? {view:"main"} : toSvc);});
+      if(svFlash)box.appendChild(el("p", {"class":"card " + (svFlash.err ? "msg-err" : "msg-ok"), role:"status"}, svFlash.text));
+      PANELS[sv.view](box, a, s, r);
+    });
+  }
+  function nameOf(o){return o ? (o.name || o.id) : "";}
+  function regLabel(s, r){return nameOf(s) + ((s.regs || []).length > 1 ? " › " + nameOf(r) : "");}
+  /* the month after the address's latest data (what «Новий місяць» opens), not before `min` */
+  function nextDataMonth(a, min){var m = ENTRY.newMonth(a, todayMonth());return min && m < min ? min : m;}
+
+  var PANELS = {
+    main:function(box){
+      box.appendChild(connCard());
+      var all = addresses(), cur = currentAddr();
+      var rows = all.map(function(a, i){
+        var n = Array.isArray(a.services) ? a.services.length : 0, mc = SETTINGS.usage(a).length;
+        return listRow([nameOf(a), a.archived ? el("span", {"class":"tag"}, "архів") : null],
+          plural(n, "послуга", "послуги", "послуг") + " · " + (mc ? "дані за " + mc + " міс." : "без даних"),
+          function(){svGo({view:"addr", addr:a.id});},
+          {label:nameOf(a),
+            up:i > 0 ? function(){commit(function(d){SETTINGS.moveAddress(d, a.id, -1);}, "Порядок адрес");} : null,
+            down:i < all.length - 1 ? function(){commit(function(d){SETTINGS.moveAddress(d, a.id, 1);}, "Порядок адрес");} : null});
+      });
+      box.appendChild(card("Адреси", [rows.length ? el("div", {"class":"lst"}, rows) : note("Ще немає жодної адреси."),
+        el("div", {"class":"row"}, button("+ Нова адреса", "", function(){svGo({view:"addrNew"});}))]));
+      if(!cur)return;
+      var svcs = (cur.services || []).filter(isObj), today = todayMonth();
+      var srows = svcs.map(function(s, i){
+        var sub = [TYPE_LABEL[s.type] || s.type];
+        if(s.type === "meter")sub.push(plural((s.regs || []).length, "лічильник", "лічильники", "лічильників"));
+        sub.push("з " + s.from);
+        if(s.to)sub.push((s.to <= today ? "вимкнена з " : "до ") + s.to);
+        return listRow([nameOf(s), s.to && s.to <= today ? el("span", {"class":"tag"}, "вимкнена") : null], sub.join(" · "),
+          function(){svGo({view:"svc", addr:cur.id, svc:s.id});},
+          {label:nameOf(s),
+            up:i > 0 ? function(){commit(function(d){SETTINGS.moveService(d, cur.id, s.id, -1);}, SETTINGS.message("Порядок послуг", cur));} : null,
+            down:i < svcs.length - 1 ? function(){commit(function(d){SETTINGS.moveService(d, cur.id, s.id, 1);}, SETTINGS.message("Порядок послуг", cur));} : null});
+      });
+      box.appendChild(card("Послуги · " + nameOf(cur), [
+        srows.length ? el("div", {"class":"lst"}, srows) : note("Для цієї адреси ще немає послуг."),
+        note("Адресу вибирають угорі сторінки. Порядок тут — порядок на вкладках «Місяць» і «Звірка»."),
+        el("div", {"class":"row"}, button("+ Нова послуга", "", function(){svGo({view:"svcNew", addr:cur.id});}))]));
+    },
+
+    addrNew:function(box){
+      var nIn = txt(""), out = msgP();
+      box.appendChild(head("Адреса", "Нова адреса"));
+      box.appendChild(formCard(null, [fld("Назва", nIn, "Як адресу буде видно в перемикачі, напр. «Квартира»."), el("div", {"class":"row"}, submitBtn("Додати адресу")), out], function(){
+        commit(function(d){return SETTINGS.addAddress(d, nIn.value);}, "Нова адреса «" + clean(nIn.value) + "»", {out:out, done:function(id){
+          ui.addr = id;lsSet(K.addr, id);ui.month = null;ui.extra = null;flash = {};
+          return {view:"main"};
+        }});
+      }));
+      nIn.focus();
+    },
+
+    addr:function(box, a){
+      var nm = nameOf(a), u = SETTINGS.usage(a), n = (a.services || []).length;
+      box.appendChild(head("Адреса", nm, a.archived ? "в архіві" : null));
+      var nIn = txt(a.name), out1 = msgP();
+      box.appendChild(formCard("Назва", [fld("Назва адреси", nIn), el("div", {"class":"row"}, submitBtn("Зберегти назву")), out1], function(){
+        commit(function(d){SETTINGS.renameAddress(d, a.id, nIn.value);}, "Перейменовано адресу «" + nm + "» → «" + clean(nIn.value) + "»", {out:out1});
+      }));
+      box.appendChild(card("Послуги", [note(plural(n, "послуга", "послуги", "послуг") + ". Послуги, лічильники й тарифи — у списку «Послуги» для вибраної адреси."),
+        el("div", {"class":"row"}, button("Перейти до послуг", "", function(){
+          ui.addr = a.id;lsSet(K.addr, a.id);ui.month = null;ui.extra = null;flash = {};
+          if(a.archived && !ui.archived){ui.archived = true;lsSet(K.arch, "1");}
+          sv = {view:"main"};svFlash = null;render();window.scrollTo(0, 0);
+        }))]));
+      var out2 = msgP();
+      box.appendChild(a.archived ?
+        card("Архів", [note("Адреса в архіві: її не видно в перемикачі адрес (хіба що з «Показати архівні»). Усі дані збережено."),
+          el("div", {"class":"row"}, button("Повернути з архіву", "", function(){
+            commit(function(d){SETTINGS.archiveAddress(d, a.id, false);}, "Адресу «" + nm + "» повернуто з архіву", {out:out2});
+          })), out2]) :
+        card("Архів", [note("Архівна адреса зникає з перемикача адрес, але всі її дані лишаються. Повернути можна будь-коли."),
+          el("div", {"class":"row"}, button("Архівувати", "", function(){
+            commit(function(d){SETTINGS.archiveAddress(d, a.id, true);}, "Адресу «" + nm + "» архівовано", {out:out2, confirm:"Архівувати адресу «" + nm + "»?"});
+          })), out2]));
+      var out3 = msgP(), del = button("Видалити адресу", "danger", function(){
+        commit(function(d){SETTINGS.deleteAddress(d, a.id);}, "Видалено адресу «" + nm + "»", {out:out3, confirm:"Видалити адресу «" + nm + "» назавжди?", done:function(){return {view:"main"};}});
+      });
+      del.disabled = u.length > 0;
+      box.appendChild(card("Видалення", [note(u.length ? "Адреса має дані за " + SETTINGS.span(u) + ", тому видалити її не можна — лише архівувати." :
+        "Даних (показників, сум, рахунків) за цією адресою немає, її можна видалити."), el("div", {"class":"row"}, del), out3]));
+    },
+
+    svcNew:function(box, a){
+      box.appendChild(head("Послуга", "Нова послуга", nameOf(a)));
+      var nIn = txt(""), tSel = el("select", null, Object.keys(TYPE_LABEL).map(function(k){return el("option", {value:k}, TYPE_LABEL[k]);}));
+      var uIn = txt("", {placeholder:"кВт·год, м³…"}), accIn = txt(""), fIn = monthIn(todayMonth()), prIn = numIn(""), rnIn = txt("Лічильник"), stIn = numIn("");
+      var prF = fld("Ціна, грн", prIn), rnF = fld("Назва лічильника", rnIn, "Другий лічильник (ніч, гаряча вода) можна додати потім."),
+        stF = fld("Початковий показник", stIn, "Показник лічильника на початку першого місяця.");
+      var pb = planBox(), out = msgP();
+      function spec(){return {name:nIn.value, type:tSel.value, unit:uIn.value, acc:accIn.value, from:fIn.value, price:prIn.value, regName:rnIn.value, start:stIn.value};}
+      function fn(d){return SETTINGS.addService(d, a.id, spec());}
+      function upd(){
+        var t = tSel.value;
+        prF.hidden = t === "manual";rnF.hidden = stF.hidden = t !== "meter";
+        prF.firstChild.textContent = t === "fixed" ? "Ціна, грн на місяць" : "Ціна, грн за " + (clean(uIn.value) || "одиницю");
+        pb.show(nIn.value.trim() ? planOf(fn) : null);
+      }
+      tSel.value = "fixed";
+      [nIn, tSel, uIn, accIn, fIn, prIn, rnIn, stIn].forEach(function(i){i.addEventListener("input", upd);i.addEventListener("change", upd);});
+      box.appendChild(formCard(null, [el("div", {"class":"grid2"}, [fld("Назва", nIn), fld("Тип", tSel, "Фіксована — щомісяця та сама сума; за лічильником — за показниками; вручну — суму вносите щомісяця."),
+        fld("Одиниця", uIn, "Необовʼязково"), fld("Особовий рахунок", accIn, "Необовʼязково"), fld("Діє з", fIn, "Перший місяць, з якого послуга рахується."),
+        prF, rnF, stF]), pb, el("div", {"class":"row"}, submitBtn("Додати послугу")), out], function(){
+        commit(fn, SETTINGS.message("Нова послуга «" + clean(nIn.value) + "»", a), {out:out, done:function(id){return {view:"svc", addr:a.id, svc:id};}});
+      }));
+      upd();
+    },
+
+    svc:function(box, a, s){
+      var nm = nameOf(s), u = SETTINGS.usage(a, s.id), today = todayMonth();
+      box.appendChild(head(TYPE_LABEL[s.type] || s.type, nm, nameOf(a) + (s.acc ? " · о/р " + s.acc : "")));
+
+      /* basics */
+      var nIn = txt(s.name), uIn = txt(s.unit, {placeholder:"кВт·год, м³…"}), accIn = txt(s.acc), fIn = monthIn(s.from), pb = planBox(), out = msgP();
+      function edit(d){SETTINGS.editService(d, a.id, s.id, {name:nIn.value, unit:uIn.value, acc:accIn.value, from:fIn.value});}
+      function upd(){pb.show(fIn.value !== s.from ? planOf(edit) : null);}
+      fIn.addEventListener("input", upd);fIn.addEventListener("change", upd);
+      box.appendChild(formCard("Основне", [el("div", {"class":"grid2"}, [fld("Назва", nIn), fld("Одиниця", uIn, "Необовʼязково"),
+        fld("Особовий рахунок", accIn, "Необовʼязково"), fld("Діє з", fIn, "Перший місяць, з якого послуга рахується.")]),
+        pb, el("div", {"class":"row"}, submitBtn("Зберегти")), out], function(){
+        commit(edit, SETTINGS.message("Послуга «" + clean(nIn.value) + "»", a), {out:out});
+      }));
+
+      /* tariffs */
+      if(s.type !== "manual"){
+        var cur = CALC.tariffFor(s, today), per = s.type === "fixed" ? " грн/міс." : " грн" + (s.unit ? "/" + s.unit : "");
+        var trows = SETTINGS.sortedTariffs(s).map(function(t){
+          return listRow(["з " + t.from, t === cur ? el("span", {"class":"tag"}, "чинний") : null], SETTINGS.priceText(t, s) + per,
+            function(){svGo({view:"tariff", addr:a.id, svc:s.id, from:t.from});});
+        });
+        box.appendChild(card("Тарифи", [trows.length ? el("div", {"class":"lst"}, trows) : note("Тарифів ще немає."),
+          note("Тариф діє з вказаного місяця до наступного тарифу. Новий тариф не змінює попередніх місяців."),
+          el("div", {"class":"row"}, button("+ Новий тариф", "", function(){svGo({view:"tariff", addr:a.id, svc:s.id, from:null});}))]));
+      }
+
+      /* meters */
+      if(s.type === "meter"){
+        var regs = (s.regs || []).filter(isObj);
+        var rrows = regs.map(function(r, i){
+          var st = (r.starts || []).filter(isObj), sub = ["з " + r.from];
+          if(r.to)sub.push((r.to <= today ? "вимкнено з " : "до ") + r.to);
+          if(st.length > 1)sub.push(plural(st.length - 1, "заміна", "заміни", "замін"));
+          return listRow([nameOf(r), r.to && r.to <= today ? el("span", {"class":"tag"}, "вимкнено") : null], sub.join(" · "),
+            function(){svGo({view:"reg", addr:a.id, svc:s.id, reg:r.id});},
+            {label:nameOf(r),
+              up:i > 0 ? function(){commit(function(d){SETTINGS.moveReg(d, a.id, s.id, r.id, -1);}, SETTINGS.message("Порядок лічильників «" + nm + "»", a));} : null,
+              down:i < regs.length - 1 ? function(){commit(function(d){SETTINGS.moveReg(d, a.id, s.id, r.id, 1);}, SETTINGS.message("Порядок лічильників «" + nm + "»", a));} : null});
+        });
+        box.appendChild(card("Лічильники", [rrows.length ? el("div", {"class":"lst"}, rrows) : note("Лічильників ще немає."),
+          note("Кілька лічильників — це, напр., день/ніч для світла або кілька лічильників води."),
+          el("div", {"class":"row"}, [button("+ Додати лічильник", "", function(){svGo({view:"regNew", addr:a.id, svc:s.id});}),
+            button("Заміна лічильника", "", function(){svGo({view:"replace", addr:a.id, svc:s.id});})])]));
+      }
+
+      /* period */
+      box.appendChild(periodCard(s, s.from, function(m){return function(d){SETTINGS.disableService(d, a.id, s.id, m);};},
+        function(d){SETTINGS.enableService(d, a.id, s.id);}, SETTINGS.afterUse(a, s.id),
+        {off:function(m){return SETTINGS.message("Послугу «" + nm + "» вимкнено з " + m, a);}, on:SETTINGS.message("Послугу «" + nm + "» увімкнено знову", a),
+          intro:"Якщо послуга більше не потрібна, вимкніть її з місяця", ask:function(m){return "Вимкнути послугу «" + nm + "» з " + m + "?";}}));
+
+      /* type */
+      if(u.length)box.appendChild(card("Тип", [note("Тип: " + (TYPE_LABEL[s.type] || s.type).toLowerCase() + ". Змінити тип можна, лише поки послуга не має даних (зараз є за " + SETTINGS.span(u) + ").")]));
+      else box.appendChild(typeCard(a, s));
+
+      /* delete */
+      var out3 = msgP(), del = button("Видалити послугу", "danger", function(){
+        commit(function(d){SETTINGS.deleteService(d, a.id, s.id);}, SETTINGS.message("Видалено послугу «" + nm + "»", a),
+          {out:out3, confirm:"Видалити послугу «" + nm + "» назавжди?", done:function(){return {view:"main"};}});
+      });
+      del.disabled = u.length > 0;
+      box.appendChild(card("Видалення", [note(u.length ? "Послуга має дані (показники, суми або рахунки) за " + SETTINGS.span(u) + ", тому видалити її не можна — лише вимкнути з місяця." :
+        "Даних за цією послугою немає, її можна видалити."), el("div", {"class":"row"}, del), out3]));
+    },
+
+    tariff:function(box, a, s){
+      var old = sv.from || null, ts = SETTINGS.sortedTariffs(s), t = old ? ts.filter(function(x){return x.from === old;})[0] : null;
+      box.appendChild(head("Тариф · " + nameOf(s), old ? "Тариф з " + old : "Новий тариф", nameOf(a)));
+      if(old && !t){box.appendChild(card(null, [note("Тариф з " + old + " не знайдено: можливо, його змінили на іншому пристрої.")]));return;}
+      var last = ts[ts.length - 1], base = t || last, def = old;
+      if(!def){def = todayMonth();if(last && last.from >= def)def = CALC.nextMonth(last.from);}
+      var regs = s.type === "meter" ? (s.regs || []).filter(isObj) : [];
+      var canPer = regs.length > 1 || !!(base && isObj(base.price) && regs.length);
+      var fIn = monthIn(def), shIn = numIn(base && !isObj(base.price) ? base.price : ""), regIns = {};
+      var unit = s.type === "fixed" ? "грн на місяць" : "грн за " + (s.unit || "одиницю");
+      var shF = fld("Ціна, " + unit, shIn);
+      var perBox = el("div", {"class":"grid2"}, regs.map(function(r){
+        var inp = regIns[r.id] = numIn(base ? (isObj(base.price) ? base.price[r.id] : base.price) : "");
+        inp.hint = el("span", {"class":"hint"});
+        return el("label", {"class":"fld"}, ["«" + nameOf(r) + "», " + unit, inp, inp.hint]);
+      }));
+      var grp = "pm" + uid(), rSh = el("input", {type:"radio", name:grp}), rPer = el("input", {type:"radio", name:grp});
+      rPer.checked = !!(base && isObj(base.price));rSh.checked = !rPer.checked;
+      var mode = canPer ? el("div", {"class":"seg", role:"radiogroup", "aria-label":"Ціна"}, [el("label", {"class":"chk"}, [rSh, "Спільна ціна"]),
+        el("label", {"class":"chk"}, [rPer, "Окрема ціна для кожного лічильника"])]) : null;
+      var pb = planBox(), out = msgP();
+      function spec(){
+        var price;
+        if(canPer && rPer.checked){price = {};regs.forEach(function(r){price[r.id] = regIns[r.id].value;});}
+        else price = shIn.value;
+        return {from:fIn.value, price:price};
+      }
+      function fn(d){SETTINGS.setTariff(d, a.id, s.id, old, spec());}
+      function upd(){
+        var perOn = canPer && rPer.checked;
+        shF.hidden = perOn;perBox.hidden = !perOn;
+        if(perOn){
+          var rel = SETTINGS.tariffRegs(s, fIn.value, old).map(function(r){return r.id;});
+          regs.forEach(function(r){regIns[r.id].hint.textContent = rel.indexOf(r.id) < 0 ? "У цей період не діє — можна не вказувати." : "";});
+        }
+        pb.show(planOf(fn));
+      }
+      [fIn, shIn, rSh, rPer].concat(regs.map(function(r){return regIns[r.id];})).forEach(function(i){i.addEventListener("input", upd);i.addEventListener("change", upd);});
+      var kids = [fld("Діє з", fIn, "Перший місяць нової ціни. Місяці до нього рахуються за попереднім тарифом."), mode, shF, perBox,
+        el("div", null, [el("h2", null, "Що зміниться"), pb]), el("div", {"class":"row"}, [submitBtn("Зберегти тариф"), old ? button("Видалити тариф", "danger", function(){
+          commit(function(d){SETTINGS.deleteTariff(d, a.id, s.id, old);}, SETTINGS.message("Видалено тариф «" + nameOf(s) + "» з " + old, a),
+            {out:out, confirm:"Видалити тариф з " + old + "?", done:function(){return {view:"svc", addr:a.id, svc:s.id};}});
+        }) : null]), out];
+      box.appendChild(formCard(null, kids, function(){
+        var f = clean(fIn.value);
+        commit(fn, SETTINGS.message("Тариф «" + nameOf(s) + "» з " + f + (old && old !== f ? " (був з " + old + ")" : ""), a),
+          {out:out, done:function(){return {view:"svc", addr:a.id, svc:s.id};}});
+      }));
+      upd();
+    },
+
+    regNew:function(box, a, s){
+      box.appendChild(head("Лічильник · " + nameOf(s), "Новий лічильник", nameOf(a)));
+      var nIn = txt(""), fIn = monthIn(nextDataMonth(a, s.from)), stIn = numIn(""), prIn = numIn("");
+      var prF = fld("Ціна, грн за " + (s.unit || "одиницю"), prIn, "Потрібна, бо тарифи цієї послуги мають окрему ціну для кожного лічильника.");
+      var pb = planBox(), out = msgP();
+      function fn(d){return SETTINGS.addReg(d, a.id, s.id, {name:nIn.value, from:fIn.value, start:stIn.value, price:prIn.value});}
+      function upd(){
+        prF.hidden = !(CALC.isMonth(fIn.value) && SETTINGS.perRegTariffsFrom(s, fIn.value).length);
+        pb.show(nIn.value.trim() ? planOf(fn) : null);
+      }
+      [nIn, fIn, stIn, prIn].forEach(function(i){i.addEventListener("input", upd);i.addEventListener("change", upd);});
+      box.appendChild(formCard(null, [el("div", {"class":"grid2"}, [fld("Назва", nIn, "Напр. «Ніч» або «Гаряча вода»."), fld("Діє з", fIn, "Перший місяць, за який вносите його показник."),
+        fld("Початковий показник", stIn, "Показник на початку першого місяця."), prF]), pb, el("div", {"class":"row"}, submitBtn("Додати лічильник")), out], function(){
+        var n = clean(nIn.value);
+        commit(fn, SETTINGS.message("Новий лічильник «" + n + "» («" + nameOf(s) + "»)", a), {out:out, done:function(){return {view:"svc", addr:a.id, svc:s.id};}});
+      }));
+      upd();
+    },
+
+    reg:function(box, a, s, r){
+      var nm = nameOf(r), u = SETTINGS.usage(a, s.id, r.id), unit = s.unit ? " " + s.unit : "";
+      box.appendChild(head("Лічильник · " + nameOf(s), nm, nameOf(a)));
+      var nIn = txt(r.name), out1 = msgP();
+      box.appendChild(formCard("Назва", [fld("Назва лічильника", nIn, "Напр. «День», «Ніч», «Кухня»."), el("div", {"class":"row"}, submitBtn("Зберегти назву")), out1], function(){
+        commit(function(d){SETTINGS.renameReg(d, a.id, s.id, r.id, nIn.value);},
+          SETTINGS.message("Перейменовано лічильник «" + nm + "» → «" + clean(nIn.value) + "» («" + nameOf(s) + "»)", a), {out:out1});
+      }));
+      var starts = (r.starts || []).filter(isObj).slice().sort(function(x, y){return x.from < y.from ? -1 : x.from > y.from ? 1 : 0;});
+      box.appendChild(card("Встановлення й заміни", [el("ul", {"class":"issues"}, starts.map(function(x, i){
+        return el("li", {"class":"num"}, "з " + x.from + ": " + (i === 0 ? "початковий показник " + fmtV(x.start) + unit :
+          "заміна — новий з " + fmtV(x.start) + unit + (x.oldEnd !== undefined && x.oldEnd !== "" ? ", старий закінчив на " + fmtV(x.oldEnd) + unit : ", кінцевий показник старого невідомий")));
+      })), el("div", {"class":"row"}, button("Заміна лічильника", "", function(){svGo({view:"replace", addr:a.id, svc:s.id, reg:r.id});}))]));
+      box.appendChild(periodCard(r, r.from, function(m){return function(d){SETTINGS.disableReg(d, a.id, s.id, r.id, m);};},
+        function(d){SETTINGS.enableReg(d, a.id, s.id, r.id);}, SETTINGS.afterUse(a, s.id, r.id),
+        {off:function(m){return SETTINGS.message("Лічильник «" + nm + "» («" + nameOf(s) + "») вимкнено з " + m, a);},
+          on:SETTINGS.message("Лічильник «" + nm + "» («" + nameOf(s) + "») увімкнено знову", a),
+          intro:"Якщо лічильник більше не потрібен, вимкніть його з місяця", ask:function(m){return "Вимкнути лічильник «" + nm + "» з " + m + "?";}}));
+      var out3 = msgP(), del = button("Видалити лічильник", "danger", function(){
+        commit(function(d){SETTINGS.deleteReg(d, a.id, s.id, r.id);}, SETTINGS.message("Видалено лічильник «" + nm + "» («" + nameOf(s) + "»)", a),
+          {out:out3, confirm:"Видалити лічильник «" + nm + "» назавжди?", done:function(){return {view:"svc", addr:a.id, svc:s.id};}});
+      });
+      del.disabled = u.length > 0;
+      box.appendChild(card("Видалення", [note(u.length ? "Лічильник має показники за " + SETTINGS.span(u) + ", тому видалити його не можна — лише вимкнути з місяця." :
+        "Показників цього лічильника немає, його можна видалити."), el("div", {"class":"row"}, del), out3]));
+    },
+
+    replace:function(box, a, s){
+      box.appendChild(head("Заміна лічильника", nameOf(s), nameOf(a)));
+      var regs = (s.regs || []).filter(isObj), unit = s.unit ? " " + s.unit : "";
+      var rSel = el("select", null, regs.map(function(r){return el("option", {value:r.id}, nameOf(r) + (r.to && r.to <= todayMonth() ? " (вимкнено)" : ""));}));
+      rSel.value = sv.reg && findIn(regs, sv.reg) ? sv.reg : (regs.filter(function(r){return !r.to || r.to > todayMonth();})[0] || regs[0] || {}).id;
+      var mIn = monthIn(nextDataMonth(a)), stIn = numIn(""), oeIn = numIn(""), oeHint = el("span", {"class":"hint"});
+      var oeF = el("label", {"class":"fld"}, ["Кінцевий показник старого (необовʼязково)", oeIn, oeHint]);
+      var res = el("div", {"class":"imp", "aria-live":"polite"}), pb = planBox(), out = msgP(), last = null;
+      function fn(d){SETTINGS.replaceMeter(d, a.id, s.id, rSel.value, {m:mIn.value, start:stIn.value, oldEnd:oeIn.value});}
+      function upd(){
+        var m = clean(mIn.value), rid = rSel.value;
+        var rg = findIn(regs, rid), dup = CALC.isMonth(m) && rg && (rg.starts || []).some(function(x){return isObj(x) && x.from === m;});
+        var pr = CALC.isMonth(m) && !dup ? CALC.prevReading(a, s.id, rid, m) : null;
+        oeHint.textContent = dup ? "Заміна з " + m + " уже є." : (pr && !pr.err ? "Останній показник старого: " + fmt(pr.value) + unit + (pr.m ? " (" + monthName(pr.m) + "). " : " (початковий). ") : "") +
+          "Якщо відомий — за старий лічильник нарахується різниця до кінцевого показника. Якщо ні — залишок старого не нараховується.";
+        res.textContent = "";last = null;
+        var p = stIn.value.trim() ? planOf(fn) : null;
+        pb.show(p && p.ok ? p : null);
+        if(!p){res.appendChild(note("Вкажіть місяць заміни й показник нового лічильника — тут буде видно, як рахуватиметься цей місяць."));return;}
+        if(p.error || !p.ok){pb.show(p);return;}
+        var pv = SETTINGS.replacePreview(findIn(p.data.addresses, a.id), s.id, rid, m);
+        if(!pv)return;
+        last = pv;
+        res.appendChild(el("p", {"class":"small"}, "Як рахуватиметься " + monthName(m) + ":"));
+        var lines = pv.lines.filter(function(l){return l.kind === "old";}).concat(pv.lines.filter(function(l){return l.kind !== "old";}));
+        res.appendChild(el("ul", {"class":"issues"}, lines.map(function(l){
+          if(l.kind === "old")return el("li", {"class":"num"}, "Старий лічильник: " + fmt(l.prev) + " → " + fmt(l.cur) + " = " + fmt(l.cons) + unit + " × " + fmt(l.price) + " = " + CALC.money(l.amount) + " грн");
+          if(pv.assumed)return el("li", {"class":"num"}, "Новий лічильник: рахується від " + fmt(l.prev) + unit + " (показник за цей місяць ще не внесено)");
+          return el("li", {"class":"num"}, "Новий лічильник: " + fmt(l.prev) + " → " + fmt(l.cur) + " = " + fmt(l.cons) + unit + " × " + fmt(l.price) + " = " + CALC.money(l.amount) + " грн");
+        }).concat(pv.lines.some(function(l){return l.kind === "old";}) || !pv.lines.length ? [] : [el("li", {"class":"muted"}, "Кінцевий показник старого не вказано — залишок старого лічильника не нараховується.")])
+          .concat(pv.issues.map(function(x){return el("li", {"class":"lv-" + x.level}, x.msg);}))));
+      }
+      [rSel, mIn, stIn, oeIn].forEach(function(i){i.addEventListener("input", upd);i.addEventListener("change", upd);});
+      box.appendChild(formCard(null, [el("div", {"class":"grid2"}, [regs.length > 1 ? fld("Лічильник", rSel) : null,
+        fld("Місяць заміни", mIn, "Перший місяць, за який вносите показник нового лічильника."),
+        fld("Показник нового лічильника", stIn, "Показник нового лічильника при встановленні (часто 0)."), oeF]),
+        res, pb, el("div", {"class":"row"}, submitBtn("Зберегти заміну")), out], function(){
+        var r = findIn(regs, rSel.value), m = clean(mIn.value), errs = last ? last.issues.filter(function(x){return x.level === "error";}) : [];
+        commit(fn, SETTINGS.message("Заміна лічильника «" + regLabel(s, r) + "» з " + m, a), {out:out,
+          confirm:errs.length ? "У " + monthName(m) + " буде помилка: " + errs.map(function(x){return x.msg;}).join("; ") + ". Зберегти все одно?" : null,
+          done:function(){return {view:"reg", addr:a.id, svc:s.id, reg:r.id};}});
+      }));
+      upd();
+    }
+  };
+  function fmtV(v){var d = CALC.D.dec(v);return d ? fmt(CALC.D.str(d)) : String(v);}
+
+  /* «Вимкнути з місяця…» / «Увімкнути знову» for a service or a meter */
+  function periodCard(o, from, offFn, onFn, firstFree, t){
+    var out = msgP();
+    if(o.to)return card("Період дії", [note("Діє з " + from + " до " + prevMonth(o.to) + " включно (вимкнено з " + o.to + ")."),
+      el("div", {"class":"row"}, button("Увімкнути знову", "", function(){commit(onFn, t.on, {out:out});})), out]);
+    var def = firstFree || todayMonth();
+    if(CALC.isMonth(from) && def <= from)def = CALC.nextMonth(from);
+    var mIn = monthIn(def), pb = planBox();
+    function upd(){pb.show(planOf(offFn(clean(mIn.value))));}
+    mIn.addEventListener("input", upd);mIn.addEventListener("change", upd);
+    var f = formCard("Період дії", [note("Діє з " + from + ". " + t.intro + ": попередні місяці й суми не зміняться."),
+      fld("Вимкнути з місяця", mIn, "Перший місяць, коли вже не діє." + (firstFree ? " Останні дані — за " + prevMonth(firstFree) + "." : "")),
+      pb, el("div", {"class":"row"}, submitBtn("Вимкнути", true)), out], function(){
+      var m = clean(mIn.value);
+      commit(offFn(m), t.off(m), {out:out, confirm:t.ask(m)});
+    });
+    upd();
+    return f;
+  }
+
+  /* change of type: only while the service has no month data */
+  function typeCard(a, s){
+    var tSel = el("select", null, Object.keys(TYPE_LABEL).map(function(k){return el("option", {value:k}, TYPE_LABEL[k]);}));
+    tSel.value = s.type;
+    var ts = Array.isArray(s.tariffs) ? s.tariffs : [], shared = ts.length > 0 && ts.every(function(t){return isObj(t) && !isObj(t.price);});
+    var prIn = numIn(""), rnIn = txt("Лічильник"), stIn = numIn(""), out = msgP();
+    var prF = fld("Ціна, грн", prIn, "Тариф з " + s.from + "."), rnF = fld("Назва лічильника", rnIn), stF = fld("Початковий показник", stIn);
+    var go = submitBtn("Змінити тип", true);
+    function upd(){
+      var t = tSel.value;
+      go.disabled = t === s.type;
+      prF.hidden = t === s.type || t === "manual" || shared;
+      rnF.hidden = stF.hidden = t === s.type || t !== "meter" || (s.regs || []).length > 0;
+    }
+    tSel.addEventListener("change", upd);
+    var f = formCard("Тип", [note("Даних за послугою ще немає, тому тип можна змінити."), el("div", {"class":"grid2"}, [fld("Тип", tSel), prF, rnF, stF]),
+      el("div", {"class":"row"}, go), out], function(){
+      var t = tSel.value;
+      if(t === s.type)return;
+      var drop = t === "manual" ? "Тарифи й лічильники цієї послуги буде видалено. " : t === "fixed" && s.type === "meter" ? "Лічильники цієї послуги буде видалено. " : "";
+      commit(function(d){SETTINGS.setServiceType(d, a.id, s.id, t, {price:prIn.value, regName:rnIn.value, start:stIn.value});},
+        SETTINGS.message("Тип послуги «" + nameOf(s) + "»: " + TYPE_LABEL[t].toLowerCase(), a), {out:out, confirm:drop + "Змінити тип на «" + TYPE_LABEL[t].toLowerCase() + "»?"});
+    });
+    upd();
+    return f;
+  }
+
+  function connCard(){
+    var box = el("div", {"class":"card"});
     var btn = el("button", {"class":"btn", type:"button"}, "Оновити дані");
     var msg = el("p", {"class":"msg-err", role:"alert", hidden:""});
     btn.addEventListener("click", function(){
@@ -1506,6 +2429,7 @@ var ENTRY = (/*ENTRY*/function(CALC){
     box.appendChild(el("p", null, ["Дані: ", el("b", null, store.where), " · " + DATA.FILE]));
     box.appendChild(el("div", {"class":"row"}, [btn, out]));
     box.appendChild(msg);
+    return box;
   }
 
   /* Unsaved changes survive a reload as drafts, but still ask before leaving. */
