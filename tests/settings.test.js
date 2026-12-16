@@ -544,6 +544,118 @@ test("copy: a new address and its copied services in one change", function(){
   eq(S.stage(p.data, "a3"), "month");
 });
 
+/* ---- back-filling from the Місяць screen: start a service earlier, extend the first tariff ---- */
+function gasFixture(){
+  var d = fixture();
+  A(d).services.push({id:"gas", name:"Газ", type:"meter", unit:"м³", from:"2024-03", tariffs:[{from:"2024-03", price:10}, {from:"2024-06", price:12}],
+    regs:[{id:"g", name:"Лічильник", from:"2024-03", starts:[{from:"2024-03", start:500}, {from:"2024-05", start:0, oldEnd:600}]}]});
+  return d;
+}
+test("start earlier: service, first tariff and meters move back; meters take the new starting reading; replacements untouched", function(){
+  var d = gasFixture(), before = clone(d);
+  S.startServices(d, "a1", ["gas"], "2024-01", {gas:{g:"480,5"}});
+  var s = svc(d, "gas"), r = s.regs[0];
+  eq(s.from, "2024-01");
+  deq(s.tariffs, [{from:"2024-01", price:10}, {from:"2024-06", price:12}]);
+  eq(r.from, "2024-01");
+  deq(r.starts, [{from:"2024-01", start:480.5}, {from:"2024-05", start:0, oldEnd:600}]);
+  valid(d);
+  /* the earlier months already there now include the service (not filled yet); 2024-03 was already waiting for it */
+  var p = S.plan(before, function(x){S.startServices(x, "a1", ["gas"], "2024-01", {gas:{g:480}});}, TODAY);
+  eq(p.ok, true);
+  deq(p.impact.map(function(x){return [x.m, x.statusBefore, x.statusAfter, x.after];}), [["2024-01", "готово", "не заповнено", null], ["2024-02", "готово", "не заповнено", null]]);
+});
+test("start earlier: several services at once; a fixed one needs no reading; totals change only from that month", function(){
+  var p = S.plan(fixture(), function(x){S.startServices(x, "a1", ["new"], "2024-02");}, TODAY), d = gasFixture();
+  eq(p.ok, true);
+  deq(p.impact.map(function(x){return [x.m, x.delta];}), [["2024-02", 5000], ["2024-03", 5000]]);
+  eq(svc(p.data, "new").tariffs[0].from, "2024-02");
+  S.startServices(d, "a1", ["new", "gas"], "2024-02", {gas:{g:490}});
+  eq(svc(d, "new").from, "2024-02");eq(svc(d, "gas").from, "2024-02");valid(d);
+});
+test("start earlier: refused without a meter's reading, for a service already running, or with nothing chosen", function(){
+  var g = gasFixture(), gb = clone(g);
+  assert.throws(function(){S.startServices(g, "a1", ["gas"], "2024-01");}, /Вкажіть початковий показник для «Газ»/);
+  eq(S.plan(gb, function(x){S.startServices(x, "a1", ["gas"], "2024-01", {gas:{g:""}});}, TODAY).error, "Вкажіть початковий показник для «Газ».");
+  refuses(function(d){S.startServices(d, "a1", ["rent"], "2024-02");}, /уже діє з 2024-01/);
+  refuses(function(d){S.startServices(d, "a1", [], "2024-02");}, /Виберіть послугу/);
+  refuses(function(d){S.startServices(d, "a1", ["new"], "2024-13");}, /РРРР-ММ/);
+  deq(S.startRegs(svc(gasFixture(), "gas")).map(function(r){return r.id;}), ["g"]);
+  deq(S.startRegs(svc(fixture(), "rent")), []);
+});
+test("start earlier: guarded save re-applies to fresh data after a conflict", function(){
+  var srv = fake.server(gasFixture()), s = mkStore(srv);
+  return s.load().then(function(){
+    srv.edit(function(x){A(x).name = "Тестова адреса 2";}); // another device
+    return s.save(S.guard(function(x){S.startServices(x, "a1", ["gas"], "2024-01", {gas:{g:480}});}), "Послуга «Газ» з 2024-01 · Тестова адреса");
+  }).then(function(saved){
+    eq(A(saved).name, "Тестова адреса 2");eq(svc(saved, "gas").from, "2024-01");eq(svc(saved, "gas").regs[0].starts[0].start, 480);
+    eq(srv.log[srv.log.length - 1].body.message, "Послуга «Газ» з 2024-01 · Тестова адреса");
+  });
+});
+test("extend tariff: a month before the first tariff gets it; refused when it already applies or for manual", function(){
+  var d = fixture();
+  svc(d, "tv").tariffs[0].from = "2024-02"; // a month without a tariff
+  eq(CALC.calcMonth(A(d), "2024-01").status, "помилка");
+  var p = S.plan(d, function(x){S.extendTariff(x, "a1", "tv", "2024-01");}, TODAY);
+  eq(p.ok, true);deq(p.problems, []);
+  deq(p.impact.map(function(x){return [x.m, x.statusBefore, x.statusAfter];}), [["2024-01", "помилка", "готово"]]);
+  S.extendTariff(d, "a1", "tv", "2024-01");
+  deq(svc(d, "tv").tariffs, [{from:"2024-01", price:100}]);
+  refuses(function(x){S.extendTariff(x, "a1", "tv", "2024-01");}, /уже діє з 2024-01/);
+  refuses(function(x){S.extendTariff(x, "a1", "net", "2023-12");}, /не має тарифів/);
+});
+
+/* ---- area: the address's m², services priced per m² ---- */
+test("area: set (comma allowed), change, clear; refused when not a positive number", function(){
+  var d = fixture();
+  S.setArea(d, "a1", "62,5");eq(A(d).area, 62.5);valid(d);
+  S.setArea(d, "a1", " 48.25 ");eq(A(d).area, 48.25);
+  S.setArea(d, "a1", "");ok(!("area" in A(d)));
+  refuses(function(x){S.setArea(x, "a1", "0");}, /більшою за 0/);
+  refuses(function(x){S.setArea(x, "a1", "-3");}, /відʼємною/);
+  refuses(function(x){S.setArea(x, "a1", "abc");}, /не число/);
+  refuses(function(x){S.setArea(x, "a9", "10");}, /Адресу не знайдено/);
+});
+test("area: a service priced per m²; changing the area lists every changed month", function(){
+  var d = fixture(), base = total(d, "2024-01");
+  S.setArea(d, "a1", 50);
+  var id = S.addService(d, "a1", {name:"Квартплата", type:"area", from:"2024-01", price:"10,5", regName:"x", start:"1"});
+  var s = svc(d, id);
+  deq(s, {id:id, name:"Квартплата", type:"area", from:"2024-01", tariffs:[{from:"2024-01", price:10.5}]});
+  valid(d);
+  eq(total(d, "2024-01"), base + 52500);
+  var p = S.plan(d, function(x){S.setArea(x, "a1", "60");}, TODAY);
+  eq(p.ok, true);eq(p.past, true);
+  deq(p.impact.map(function(x){return [x.m, x.delta];}), [["2024-01", 10500], ["2024-02", 10500], ["2024-03", 10500]]);
+  /* without an area the months become errors (the page then offers to set it) */
+  var q = S.plan(d, function(x){S.setArea(x, "a1", "");}, TODAY);
+  deq(q.impact.map(function(x){return x.statusAfter;}), ["помилка", "помилка", "помилка"]);
+  refuses(function(x){S.setTariff(x, "a1", "rent", null, {from:"2025-01", price:{day:1}});}, /лише в послузі за лічильником/);
+});
+test("area: type change to and from area (only without data); meters dropped", function(){
+  var d = fixture();
+  var id = S.addService(d, "a1", {name:"Опалення", type:"meter", from:"2024-01", price:2, start:0});
+  S.setServiceType(d, "a1", id, "area", {price:"20"});
+  deq(svc(d, id).tariffs, [{from:"2024-01", price:20}]);ok(!("regs" in svc(d, id)));eq(svc(d, id).type, "area");
+  S.setServiceType(d, "a1", id, "fixed");
+  eq(svc(d, id).type, "fixed");deq(svc(d, id).tariffs, [{from:"2024-01", price:20}]);
+  valid(d);
+  refuses(function(x){S.setServiceType(x, "a1", "rent", "area", {price:1});}, /лише поки в неї немає даних/);
+  eq(S.TYPES.area, "за площею");
+});
+test("area: copied to another address with its tariffs; the area itself is not copied", function(){
+  var d = fixture();
+  S.setArea(d, "a1", 50);
+  S.addService(d, "a1", {name:"Квартплата", type:"area", from:"2024-01", price:10});
+  var out = S.copyServices(d, "a1", "a2", {from:"2026-12", starts:{el:{day:0, night:0}, w:{cold:0}}});
+  var c = A(d, "a2").services.filter(function(s){return s.name === "Квартплата";})[0];
+  ok(out.ids.indexOf(c.id) >= 0);
+  deq(c, {id:c.id, name:"Квартплата", type:"area", from:"2026-12", tariffs:[{from:"2026-12", price:10}]});
+  ok(!("area" in A(d, "a2")));
+  valid(d);
+});
+
 /* ---- block hygiene ---- */
 test("SETTINGS block needs no DOM, window or storage globals", function(){
   var sandbox = {};

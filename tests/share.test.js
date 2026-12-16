@@ -236,13 +236,42 @@ test("link and fromHash", function(){
   eq(SHARE.fromHash("#vv=1"), null);
 });
 
+/* ---- area services: a row with the area and the price per m² (format version 2) ---- */
+function areaFixture(){
+  var a = fixture();a.area = "62,5";
+  a.services.push({id:"kv", name:"Квартплата", type:"area", from:"2024-01", tariffs:[{from:"2024-01", price:12.34}]});
+  return a;
+}
+test("area: a row with the area and the price per m²; the payload says version 2", function(){
+  var a = areaFixture(), sh = SHARE.buildShare(a, "2024-02"), r = sh.rows[sh.rows.length - 1];
+  deq(r, {name:"Квартплата", prev:null, cur:null, diff:null, price:"12.34", amount:77125, area:"62.5"});
+  eq(sh.v, 2);eq(sh.total, CALC.calcMonth(a, "2024-02").total);eq(rowsSum(sh), sh.total);
+  deq(SHARE.cells(r), ["Квартплата · 62,5 м²", "", "", "", "12,34", "771,25"]);
+  eq(SHARE.buildShare(fixture(), "2024-02").v, 1); // without area rows nothing changes
+  eq(SHARE.toWire(sh).v, 2);
+  deq(SHARE.toWire(sh).r[sh.rows.length - 1], ["Квартплата", "62.5", "12.34", 77125]);
+  delete a.area;
+  assert.throws(function(){SHARE.buildShare(a, "2024-02");}, function(e){return e.kind === "notready";});
+});
+test("area: encode/decode keep the row; ordinary months keep version 1 links; v1 cannot carry area rows", function(){
+  var sh = SHARE.buildShare(areaFixture(), "2024-02");
+  return Promise.all([SHARE.encode(sh), SHARE.encode(sh, {plain:true}), SHARE.encode(SHARE.buildShare(fixture(), "2024-02"))]).then(function(p){
+    ok(/^2z\./.test(p[0]), p[0]);ok(/^2j\./.test(p[1]), p[1]);ok(/^1z\./.test(p[2]), p[2]);
+    var w = SHARE.toWire(sh);w.v = 1;
+    var v1 = "1j." + Buffer.from(JSON.stringify(w)).toString("base64url");
+    return Promise.all([SHARE.decode(p[0]), SHARE.decode(p[1]), rejects(SHARE.decode(v1), "broken", /пошкоджене/)]);
+  }).then(function(x){
+    deq(x[0], sh);deq(x[1], sh);
+  });
+});
 test("decode: version check", function(){
   var sh = SHARE.buildShare(fixture(), "2024-01");
   var newer = SHARE.toWire(sh);newer.v = 2;
   var inner = "1j." + Buffer.from(JSON.stringify(newer)).toString("base64url");
   return SHARE.encode(sh).then(function(p){
     return Promise.all([
-      rejects(SHARE.decode("2" + p.slice(1)), "version", /новішою версією/),
+      rejects(SHARE.decode("3" + p.slice(1)), "version", /новішою версією/),
+      rejects(SHARE.decode("2" + p.slice(1)), "version", /Невідома версія/), // the prefix and the JSON must name the same version
       rejects(SHARE.decode("0" + p.slice(1)), "version", /Невідома версія/),
       rejects(SHARE.decode(inner), "version", /Невідома версія/)
     ]);

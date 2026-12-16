@@ -83,8 +83,9 @@ test("toText: stored value to input text with a comma", function(){
 /* ---- form fields ---- */
 test("fields: active registers and manual services; fixed has no input", function(){
   var a = addr(fixture());
+  /* 2024-01 is the meters' first month: «Попередній» (st) is typed there too */
   deq(ENTRY.fields(a, "2024-01", "month").map(function(f){return f.k;}),
-    [K("r", "el", "day"), K("r", "el", "night"), K("r", "el", "old"), K("man", "net")]);
+    [K("r", "el", "day"), K("st", "el", "day"), K("r", "el", "night"), K("st", "el", "night"), K("r", "el", "old"), K("st", "el", "old"), K("man", "net")]);
   deq(ENTRY.fields(a, "2024-02", "month").map(function(f){return f.k;}), // "old" register ended
     [K("r", "el", "day"), K("r", "el", "night"), K("man", "net")]);
 });
@@ -339,6 +340,139 @@ test("ENTRY block needs no DOM, window or storage globals", function(){
   var api = vm.runInNewContext("(" + lib.src.ENTRY + ")", sandbox)(CALC);
   eq(typeof api.apply, "function");
   deq(Object.keys(sandbox), []);
+});
+
+/* ---- the month picker and ‹ › ---- */
+var NOW = "2026-12";
+function pickFixture(){
+  return {id:"p1", name:"Тестова адреса", services:[
+    {id:"rent", name:"Оренда", type:"fixed", from:"2026-03", tariffs:[{from:"2026-03", price:100}]}
+  ], months:[{m:"2026-03", bill:{rent:1}}, {m:"2026-05", bill:{rent:1}}]};
+}
+test("picker: earlier than the first month, gaps and up to the next calendar month open; later months do not", function(){
+  var a = pickFixture();
+  ok(ENTRY.canOpen(a, "2020-01", NOW, []));   // long before the first month (back-filling)
+  ok(ENTRY.canOpen(a, "2026-04", NOW, []));   // a gap
+  ok(ENTRY.canOpen(a, "2026-12", NOW, []));   // this month
+  ok(ENTRY.canOpen(a, "2027-01", NOW, []));   // the next calendar month
+  ok(!ENTRY.canOpen(a, "2027-02", NOW, []));  // later: closed
+  ok(!ENTRY.canOpen(a, "2026-13", NOW, []));ok(!ENTRY.canOpen(a, null, NOW, []));
+  ok(ENTRY.canOpen(a, "2027-03", NOW, ["2027-03"]));                  // a draft always opens
+  a.months.push({m:"2027-06", bill:{rent:1}});ok(ENTRY.canOpen(a, "2027-06", NOW, [])); // so does a month with data
+});
+test("picker: a year's 12 months with data, drafts, open and «Наступний місяць» marked", function(){
+  var a = pickFixture(), y = ENTRY.pickYear(a, "2026", NOW, ["2026-07"]);
+  eq(y.length, 12);
+  deq(y.filter(function(x){return x.data;}).map(function(x){return x.m;}), ["2026-03", "2026-05"]);
+  deq(y.filter(function(x){return x.draft;}).map(function(x){return x.m;}), ["2026-07"]);
+  ok(y.every(function(x){return x.ok;}));
+  deq(y.filter(function(x){return x.next;}).map(function(x){return x.m;}), ["2026-06"]); // after the latest data, gaps aside
+  var n = ENTRY.pickYear(a, 2027, NOW, []);
+  deq(n.filter(function(x){return x.ok;}).map(function(x){return x.m;}), ["2027-01"]);
+  eq(ENTRY.nextToFill(a, NOW), "2026-06");
+  a.months.push({m:"2027-01", bill:{rent:1}});
+  eq(ENTRY.nextToFill(a, NOW), null); // 2027-02 is not open yet
+});
+test("picker: ‹ › step calendar months across gaps, within the known span and up to the next month", function(){
+  var a = pickFixture();
+  eq(ENTRY.step(a, "2026-05", -1, NOW, []), "2026-04");  // into the gap
+  eq(ENTRY.step(a, "2026-04", -1, NOW, []), "2026-03");
+  eq(ENTRY.step(a, "2026-03", -1, NOW, []), null);       // the first month with data or a service start
+  eq(ENTRY.step(a, "2026-05", 1, NOW, []), "2026-06");
+  eq(ENTRY.step(a, "2026-12", 1, NOW, []), "2027-01");
+  eq(ENTRY.step(a, "2027-01", 1, NOW, []), null);
+  eq(ENTRY.step(a, "2025-06", -1, NOW, []), null);       // picked before everything: only forward
+  eq(ENTRY.step(a, "2025-06", 1, NOW, []), "2025-07");
+  eq(ENTRY.step(a, "2026-03", -1, NOW, ["2025-11"]), "2026-02"); // a draft further back extends the span
+  a.services[0].from = "2026-01";
+  eq(ENTRY.step(a, "2026-02", -1, NOW, []), "2026-01");  // so does a service start
+});
+test("picker: the screen opens on the latest month with data or a draft, else on the first to fill", function(){
+  var a = pickFixture();
+  eq(ENTRY.defaultMonth(a, NOW, []), "2026-05");
+  eq(ENTRY.defaultMonth(a, NOW, ["2026-08"]), "2026-08");
+  a.months = [];
+  eq(ENTRY.defaultMonth(a, NOW, []), "2026-03"); // the first service month
+  deq(ENTRY.dataMonths(pickFixture()), ["2026-03", "2026-05"]);
+});
+
+/* ---- «Попередній» in a meter's first month: the starting reading ---- */
+function startFixture(){
+  return {v:1, addresses:[{id:"a1", name:"Тестова адреса", services:[
+    {id:"w", name:"Вода", type:"meter", unit:"м³", from:"2026-03", tariffs:[{from:"2026-03", price:10}],
+      regs:[{id:"c", name:"Холодна", from:"2026-03", starts:[{from:"2026-03", start:100}, {from:"2026-06", start:0, oldEnd:150}], note:"залишити"}]}
+  ], months:[
+    {m:"2026-03", r:{w:{c:110}}}, {m:"2026-04", r:{w:{c:120}}}, {m:"2026-05", r:{w:{c:130}}}, {m:"2026-06", r:{w:{c:5}}}
+  ]}]};
+}
+var STK = K("st", "w", "c");
+test("start: typed only in the meter's first month (or before it), never in a month counted from a replacement", function(){
+  var a = addr(startFixture());
+  deq(ENTRY.fields(a, "2026-03", "month").map(function(f){return f.k;}), [K("r", "w", "c"), STK]);
+  deq(ENTRY.fields(a, "2026-04", "month").map(function(f){return f.k;}), [K("r", "w", "c")]);
+  deq(ENTRY.fields(a, "2026-06", "month").map(function(f){return f.k;}), [K("r", "w", "c")]); // replacement month
+  var reg = a.services[0].regs[0];
+  eq(ENTRY.startEditable(a, a.services[0], reg, "2026-02"), true);
+  a.months.unshift({m:"2026-01", r:{w:{c:90}}});
+  eq(ENTRY.startEditable(a, a.services[0], reg, "2026-02"), false); // a reading before it to count from
+  var f = {f:"st", s:"w", g:"c"};
+  eq(ENTRY.saved(addr(startFixture()), "2026-03", f), 100);
+  eq(ENTRY.saved(addr(startFixture()), "2026-02", f), undefined); // belongs to 2026-03, not shown in an earlier month
+});
+test("start: corrected in its own month; replacements untouched; only that month's total changes", function(){
+  var d = startFixture(), a = addr(d), vals = {};
+  vals[STK] = "95";
+  var ch = ENTRY.changes(a, "2026-03", vals);
+  deq(ch.set, [{f:"st", s:"w", g:"c", value:95}]);
+  eq(CALC.calcMonth(ENTRY.preview(a, "2026-03", ch), "2026-03").total, 15 * 1000);
+  ENTRY.apply(d, "a1", "2026-03", ch);
+  var reg = a.services[0].regs[0];
+  deq(reg.starts, [{from:"2026-03", start:95}, {from:"2026-06", start:0, oldEnd:150}]);
+  eq(reg.from, "2026-03");eq(reg.note, "залишити");
+  eq(CALC.calcMonth(a, "2026-04").total, 10000);
+  eq(CALC.calcMonth(a, "2026-06").total, (20 + 5) * 1000); // old meter 130 → 150, new 0 → 5
+  eq(ENTRY.message("month", "2026-03", a, ch), "Показники 2026-03 і початковий показник · Тестова адреса");
+  eq(ENTRY.message("month", "2026-03", a, {set:[], del:[]}), "Показники 2026-03 · Тестова адреса");
+});
+test("start: back-filling before the install moves the initial entry (and the meter's start) back; later months stay continuous", function(){
+  var d = startFixture(), a = addr(d);
+  a.services[0].from = "2026-01";a.services[0].tariffs[0].from = "2026-01"; // the service already starts earlier, the meter does not yet
+  var vals = {};
+  vals[K("r", "w", "c")] = "104";vals[STK] = "100";
+  var ch = ENTRY.changes(a, "2026-02", vals);
+  ENTRY.apply(d, "a1", "2026-02", ch);
+  var reg = a.services[0].regs[0];
+  eq(reg.from, "2026-02");
+  deq(reg.starts, [{from:"2026-02", start:100}, {from:"2026-06", start:0, oldEnd:150}]); // replacement untouched
+  deq(DATA.validate(d), []);
+  eq(CALC.calcMonth(a, "2026-02").total, 4 * 1000);
+  eq(CALC.calcMonth(a, "2026-03").total, 6 * 1000);  // counted from February's reading now
+  eq(CALC.calcMonth(a, "2026-06").total, 25 * 1000);
+});
+test("start: no meter install yet -> created; a later month or a missing meter refused; empty -> error", function(){
+  var d = startFixture(), a = addr(d), reg = a.services[0].regs[0];
+  delete reg.starts;
+  ENTRY.setStart(a, "w", "c", "2026-03", 7);
+  deq(reg.starts, [{from:"2026-03", start:7}]);
+  assert.throws(function(){ENTRY.setStart(a, "w", "c", "2026-04", 1);}, /першому місяці/);
+  assert.throws(function(){ENTRY.setStart(a, "w", "x", "2026-03", 1);}, /не знайдено/);
+  var vals = {};vals[STK] = " ";
+  var ch = ENTRY.changes(addr(startFixture()), "2026-03", vals);
+  eq(ch.errors[STK], "вкажіть показник");deq(ch.set, []);deq(ch.del, []);
+  vals[STK] = "-1";
+  eq(ENTRY.changes(addr(startFixture()), "2026-03", vals).errors[STK], "показник не може бути відʼємним");
+});
+test("start: the save mutator re-applies cleanly to fresh data after a conflict", function(){
+  var srv = fake.server(startFixture()), s = mkStore(srv);
+  return s.load().then(function(){
+    srv.edit(function(fresh){addr(fresh).months.push({m:"2026-07", r:{w:{c:9}}});}); // another device
+    var vals = {};vals[STK] = "90";
+    var ch = ENTRY.changes(addr(s.data()), "2026-03", vals);
+    return s.save(function(dd){ENTRY.apply(dd, "a1", "2026-03", ch);}, ENTRY.message("month", "2026-03", addr(s.data()), ch));
+  }).then(function(saved){
+    eq(addr(saved).services[0].regs[0].starts[0].start, 90);
+    eq(addr(saved).months.length, 5);
+  });
 });
 
 /* ---- run ---- */

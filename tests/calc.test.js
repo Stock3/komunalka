@@ -331,6 +331,56 @@ test("money formatting", function(){
   eq(CALC.money(-5), "−0,05");
   eq(CALC.money(null), "—");
 });
+/* ---- area services: price per m² × the address's area ---- */
+function areaAddr(area, price){
+  var a = {id:"a9", name:"Тестова адреса", services:[
+    {id:"rent", name:"Квартплата", type:"area", from:"2024-01", tariffs:[{from:"2024-01", price:price}, {from:"2024-03", price:20}]},
+    {id:"tv", name:"Телебачення", type:"fixed", from:"2024-01", tariffs:[{from:"2024-01", price:100}]}
+  ], months:[]};
+  if(area !== undefined)a.area = area;
+  return a;
+}
+test("area: amount = price per m² × area, one line, in the month's total", function(){
+  var c = CALC.calcMonth(areaAddr(62.5, 12.34), "2024-01"), r = svc(c, "rent");
+  eq(r.status, S.OK);eq(r.amount, 77125);eq(r.area, "62.5");
+  deq(r.lines, [{kind:"area", reg:null, regName:null, prev:null, cur:null, cons:"62.5", price:"12.34", amount:77125}]);
+  eq(c.status, S.OK);eq(c.total, 77125 + 10000);
+  /* a later tariff applies from its month on; earlier months keep theirs */
+  eq(svc(CALC.calcMonth(areaAddr(62.5, 12.34), "2024-02"), "rent").amount, 77125);
+  eq(svc(CALC.calcMonth(areaAddr(62.5, 12.34), "2024-03"), "rent").amount, 125000);
+});
+test("area: exact arithmetic, rounded once to the kopeck, half up", function(){
+  eq(svc(CALC.calcMonth(areaAddr("33,3", 1.25), "2024-01"), "rent").amount, 4163);   // 41.625 -> 41.63
+  eq(svc(CALC.calcMonth(areaAddr(33.3, "1.2"), "2024-01"), "rent").amount, 3996);    // 39.96 exactly (no float error)
+  eq(svc(CALC.calcMonth(areaAddr("45.55", 2.11), "2024-01"), "rent").amount, 9611);  // 96.1105 -> 96.11
+  eq(svc(CALC.calcMonth(areaAddr(0.1, 0.3), "2024-01"), "rent").amount, 3);          // 0.03
+  eq(svc(CALC.calcMonth(areaAddr(10.005, 1), "2024-01"), "rent").amount, 1001);      // 10.005 -> 10.01
+});
+test("area: no area, an invalid or non-positive one -> error with code noarea; no partial total", function(){
+  [undefined, "", "abc", 0, -5].forEach(function(v){
+    var c = CALC.calcMonth(areaAddr(v, 10), "2024-01"), r = svc(c, "rent");
+    eq(r.status, S.ERROR, String(v));eq(r.amount, null);eq(c.total, null);eq(c.status, S.ERROR);
+    eq(r.issues[0].code, "noarea");
+    ok(/площ/.test(r.issues[0].msg));
+  });
+});
+test("area: no tariff for the month -> error with code notariff; per-meter prices are not a tariff here", function(){
+  var a = areaAddr(50, 10);
+  a.services[0].tariffs[0].from = "2024-02";
+  var r = svc(CALC.calcMonth(a, "2024-01"), "rent");
+  eq(r.status, S.ERROR);eq(r.issues[0].code, "notariff");
+  var b = areaAddr(50, {x:1});
+  eq(svc(CALC.calcMonth(b, "2024-01"), "rent").issues[0].msg, "некоректний тариф");
+});
+test("issue codes: a meter without a previous reading (noprev) or with a broken start (start)", function(){
+  var a = {id:"a", services:[{id:"w", name:"Вода", type:"meter", from:"2024-01", tariffs:[{from:"2024-01", price:10}],
+    regs:[{id:"c", name:"Холодна", from:"2024-01", starts:[{from:"2024-02", start:0}]}]}], months:[{m:"2024-01", r:{w:{c:5}}}]};
+  eq(CALC.calcMonth(a, "2024-01").issues[0].code, "noprev");
+  a.services[0].regs[0].starts[0] = {from:"2024-01", start:"x"};
+  eq(CALC.calcMonth(a, "2024-01").issues[0].code, "start");
+  eq(CALC.prevMonth("2024-01"), "2023-12");eq(CALC.prevMonth("2024-10"), "2024-09");
+});
+
 test("CALC block is self-contained (no DOM, no globals)", function(){
   var sandbox = {};
   var api = vm.runInNewContext("(" + src + ")()", sandbox);

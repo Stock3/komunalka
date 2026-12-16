@@ -240,6 +240,18 @@ test("optional manual service: not charged months are complete, amount 0, left o
   eq(byId(year(h, "2025").services, "net"), undefined, "never charged: not in the breakdown");
 });
 
+test("area service: its m² in the month and in the year (when the same all year)", function(){
+  var a = {id:"a", name:"Тестова адреса", area:50, services:[{id:"kv", name:"Квартплата", type:"area", from:"2024-01", tariffs:[{from:"2024-01", price:10}]}],
+    months:[{m:"2024-01", bill:{kv:1}}, {m:"2024-02", bill:{kv:1}}]};
+  var h = HISTORY.build(a), s = byId(mon(h, "2024-01").services, "kv");
+  eq(s.area, "50");eq(s.amount, 50000);eq(s.cons, null);
+  var y = byId(year(h, "2024").services, "kv");
+  eq(y.area, "50");eq(y.amount, 100000);eq(y.months, 2);eq(year(h, "2024").total, 100000);
+  a.area = "abc";
+  h = HISTORY.build(a);
+  eq(byId(mon(h, "2024-01").services, "kv").area, null);eq(year(h, "2024").filled, 0);
+  deq(HISTORY.meterServices(h), []); // not a consumption chart
+});
 test("no data: empty history", function(){
   var a = fixture();a.months = [];
   deq(HISTORY.build(a).months, []);deq(HISTORY.build(a).years, []);

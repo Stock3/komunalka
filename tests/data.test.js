@@ -322,6 +322,19 @@ test("validate: per-register prices cover every active register, no unknown ones
   d = fixture();d.addresses[0].services[1].regs[1].to = "2024-06";delete d.addresses[0].services[1].tariffs[1].price.night;
   deq(DATA.validate(d), []);
 });
+test("validate: address area and area services", function(){
+  var d = fixture();d.addresses[0].area = 62.5;
+  d.addresses[0].services.push({id:"kv", name:"Квартплата", type:"area", from:"2024-01", tariffs:[{from:"2024-01", price:"12,34"}]});
+  deq(DATA.validate(d), []);
+  d.addresses[0].area = "48,5";deq(DATA.validate(d), []);
+  d.addresses[0].area = "багато";has(DATA.validate(d), /площа \(area\) «багато» — не число/);
+  d.addresses[0].area = 0;has(DATA.validate(d), /площа \(area\) має бути більшою за 0/);
+  d.addresses[0].area = -1;has(DATA.validate(d), /більшою за 0/);
+  delete d.addresses[0].area;deq(DATA.validate(d), []); // an area service without the area: a month error, not a data problem
+  d.addresses[0].services[3].tariffs[0].price = {x:1};has(DATA.validate(d), /«Квартплата» › тариф з 2024-01: окремі ціни для лічильників можливі лише в послузі meter/);
+  d = fixture();d.addresses[0].services[0].type = "площа";has(DATA.validate(d), /невідомий тип послуги «площа» \(fixed, meter, manual або area\)/);
+  d = fixture();d.addresses[0].services.push({id:"kv", name:"Квартплата", type:"area", from:"2024-01"});has(DATA.validate(d), /«Квартплата»: tariffs відсутній/);
+});
 test("validate: registers and starts", function(){
   var d = fixture();d.addresses[0].services[1].regs = [];
   has(DATA.validate(d), /«Світло»: немає жодного лічильника/);
