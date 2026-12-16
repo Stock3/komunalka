@@ -35,7 +35,8 @@ function pad(s, n){s = String(s);while(s.length < n)s = " " + s;return s;}
 (Array.isArray(data.addresses) ? data.addresses : []).forEach(function(addr){
   if(!addr || typeof addr !== "object")return;
   var months = CALC.monthsOf(addr);
-  console.log("\nАдреса «" + (addr.name || addr.id) + "»" + (addr.archived ? " (архів)" : "") + ": місяців " + months.length +
+  var full = DATA.fullAddress(addr);
+  console.log("\nАдреса «" + DATA.label(addr) + "»" + (full ? " (" + full + ")" : "") + (addr.archived ? " (архів)" : "") + ": місяців " + months.length +
     (months.length ? " (" + months[0] + " – " + months[months.length - 1] + ")" : ""));
   var year = null, yearSum = 0, yearFilled = 0, yearCount = 0;
   function closeYear(){

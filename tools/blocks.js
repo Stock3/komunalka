@@ -25,7 +25,7 @@ function load(){
   var DATA = new Function("return (" + src.DATA + ");")()(CALC);
   var ENTRY = new Function("return (" + src.ENTRY + ");")()(CALC);
   var SETTINGS = new Function("return (" + src.SETTINGS + ");")()(CALC, DATA, ENTRY);
-  var SHARE = new Function("return (" + src.SHARE + ");")()(CALC);
+  var SHARE = new Function("return (" + src.SHARE + ");")()(CALC, DATA);
   var HISTORY = new Function("return (" + src.HISTORY + ");")()(CALC);
   var LOGIN = new Function("return (" + src.LOGIN + ")();")();
   return {CALC:CALC, DATA:DATA, ENTRY:ENTRY, SETTINGS:SETTINGS, SHARE:SHARE, HISTORY:HISTORY, LOGIN:LOGIN, src:src};

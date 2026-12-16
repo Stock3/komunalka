@@ -324,7 +324,7 @@ test("decode: a decompression bomb is refused", function(){
 function bare(withCompression){
   var sandbox = {TextEncoder:TextEncoder, TextDecoder:TextDecoder};
   if(withCompression){sandbox.CompressionStream = CompressionStream;sandbox.DecompressionStream = DecompressionStream;}
-  var api = vm.runInNewContext("(" + lib.src.SHARE + ")", sandbox)(CALC);
+  var api = vm.runInNewContext("(" + lib.src.SHARE + ")", sandbox)(CALC, lib.DATA);
   return {api:api, sandbox:sandbox};
 }
 
@@ -348,6 +348,35 @@ test("SHARE block needs no DOM, window or storage globals", function(){
   deq(Object.keys(b.sandbox).sort(), ["CompressionStream", "DecompressionStream", "TextDecoder", "TextEncoder"]);
   var sh = clone(b.api.buildShare(fixture(), "2024-02"));
   return b.api.encode(sh).then(function(p){return b.api.decode(p);}).then(function(back){deq(clone(back), sh);});
+});
+
+/* ---- header: the street address, not the internal name ---- */
+test("header: full address without the name or emoji; the link carries the same", function(){
+  var a = fixture();
+  a.emoji = "🏡";a.street = "Тестова";a.house = "1";a.flat = "2";
+  var sh = SHARE.buildShare(a, "2024-02");
+  eq(sh.address, "вул. Тестова, буд. 1, кв. 2");
+  eq(SHARE.title(sh), "вул. Тестова, буд. 1, кв. 2 · лютий 2024");
+  var all = JSON.stringify(sh) + JSON.stringify(SHARE.toWire(sh));
+  ok(all.indexOf("Тестова адреса") < 0, "name leaked");
+  ok(all.indexOf("🏡") < 0, "emoji leaked");
+  return SHARE.encode(sh).then(SHARE.decode).then(function(x){eq(SHARE.title(x), SHARE.title(sh));});
+});
+
+test("header: one part is enough; with none the name stands in (never the emoji)", function(){
+  var a = fixture();
+  a.emoji = "🏡";a.flat = "7";
+  eq(SHARE.buildShare(a, "2024-02").address, "кв. 7");
+  a.flat = "";
+  eq(SHARE.buildShare(a, "2024-02").address, "Тестова адреса");
+});
+
+test("header: overlong parts from a hand-edited file are cut, so the link still works", function(){
+  var a = fixture();
+  a.street = new Array(400).join("а");
+  var sh = SHARE.buildShare(a, "2024-02");
+  eq(sh.address.length, 200);
+  return SHARE.encode(sh);
 });
 
 /* ---- run ---- */

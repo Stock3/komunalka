@@ -382,6 +382,44 @@ test("DATA block needs no DOM, window or global fetch", function(){
   deq(Object.keys(sandbox).sort(), ["TextDecoder", "TextEncoder"]);
 });
 
+/* ---- address: formatting and validation ---- */
+test("address: label is «emoji Назва», without emoji just the name, without name the id", function(){
+  eq(DATA.label({id:"a1", name:"Тестова", emoji:"🏠"}), "🏠 Тестова");
+  eq(DATA.label({id:"a1", name:"Тестова", emoji:""}), "Тестова");
+  eq(DATA.label({id:"a1"}), "a1");
+});
+
+test("address: full address skips empty parts and does not double the prefixes", function(){
+  var f = DATA.fullAddress;
+  eq(f({street:"Тестова", house:"1", flat:"2"}), "вул. Тестова, буд. 1, кв. 2");
+  eq(f({street:"Тестова", house:"", flat:"2"}), "вул. Тестова, кв. 2");
+  eq(f({house:"10-А"}), "буд. 10-А");
+  eq(f({street:"  ", house:"  "}), "");
+  eq(f({name:"Тестова адреса"}), "");
+  eq(f({street:"просп. Тестовий", house:"буд. 1", flat:"офіс 3"}), "просп. Тестовий, буд. 1, офіс 3");
+  eq(f({street:"Тестова площа"}), "Тестова площа");
+  eq(f({street:"вул.Тестова"}), "вул.Тестова");
+  eq(f({street:"Вулична"}), "вул. Вулична");
+  eq(f({street:"Бульварна"}), "вул. Бульварна");
+});
+
+test("address: graphemes — one emoji of any composition is one", function(){
+  ["🏠", "🏘️", "⛰️", "❤️", "👨‍👩‍👧", "👵🏽", "🇺🇦", "1️⃣", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "А"].forEach(function(e){eq(DATA.graphemes(e), 1, e);});
+  eq(DATA.graphemes("🏠🏡"), 2);
+  eq(DATA.graphemes("🇺🇦🇺🇦"), 2);
+  eq(DATA.graphemes("ab"), 2);
+  eq(DATA.graphemes(""), 0);
+});
+
+test("validate: address emoji, street, house, flat are optional strings; emoji is one character", function(){
+  function problems(extra){return DATA.validate({v:1, addresses:[Object.assign({id:"a1", name:"Тестова", services:[], months:[]}, extra)]});}
+  deq(problems({}), []);
+  deq(problems({emoji:"👨‍👩‍👧", street:"Тестова", house:"1", flat:""}), []);
+  eq(problems({house:5}).length, 1);
+  eq(problems({emoji:7, flat:null}).length, 2);
+  eq(problems({emoji:"🏠🏡"}).length, 1);
+});
+
 /* ---- run ---- */
 tests.reduce(function(p, t){
   return p.then(function(){return t.fn();}).then(function(){passed++;console.log("  ok   " + t.name);}, function(e){
